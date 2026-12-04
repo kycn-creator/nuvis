@@ -280,10 +280,10 @@ def main() -> None:
         TROCR_MODEL, total_params / 1e6, args.lr,
     )
 
-    train_ds = OttomanOCRDataset(train_rows, DATA_DIR, processor, args.max_len)
-    val_ds = OttomanOCRDataset(val_rows, DATA_DIR, processor, args.max_len)
+    train_ds: Any = OttomanOCRDataset(train_rows, DATA_DIR, processor, args.max_len)
+    val_ds: Any = OttomanOCRDataset(val_rows, DATA_DIR, processor, args.max_len)
 
-    def compute_metrics(pred):
+    def compute_metrics(pred: Any) -> dict[str, float]:
         labels_ids = pred.label_ids
         pred_ids = pred.predictions
         if isinstance(pred_ids, tuple):

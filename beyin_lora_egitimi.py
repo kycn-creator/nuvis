@@ -201,8 +201,8 @@ def main() -> None:
         for line in args.val_file.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    train_ds = Dataset.from_list(train_rows)
-    val_ds = Dataset.from_list(val_rows)
+    train_ds: Any = Dataset.from_list(train_rows)
+    val_ds: Any = Dataset.from_list(val_rows)
 
     log.info(
         "Beyin Veri Seti -> Eğitim: %d (%s) | Doğrulama: %d (%s)",

@@ -323,7 +323,8 @@ def load_engines() -> None:
 
     # 1) GÖZ (TrOCR) Yükle
     print(f"[1/3] Göz (OCR) Modeli yükleniyor: {GOZ_MODEL_DIR}", flush=True)
-    state.goz_processor = TrOCRProcessor.from_pretrained(str(GOZ_MODEL_DIR))
+    goz_processor: Any = TrOCRProcessor.from_pretrained(str(GOZ_MODEL_DIR))
+    state.goz_processor = goz_processor
     goz_model: Any = VisionEncoderDecoderModel.from_pretrained(str(GOZ_MODEL_DIR))
     pos_emb = goz_model.decoder.model.decoder.embed_positions
     if hasattr(pos_emb, "weights"):
@@ -336,9 +337,10 @@ def load_engines() -> None:
 
     # 2) BEYİN (Qwen2.5-3B + LoRA) Yükle
     print(f"[2/3] Beyin (Qwen2.5 LoRA) Modeli yükleniyor: {BEYIN_ADAPTER_DIR}", flush=True)
-    state.beyin_tokenizer = AutoTokenizer.from_pretrained(str(BEYIN_ADAPTER_DIR), use_fast=True)
-    if state.beyin_tokenizer.pad_token is None:
-        state.beyin_tokenizer.pad_token = state.beyin_tokenizer.eos_token
+    beyin_tokenizer: Any = AutoTokenizer.from_pretrained(str(BEYIN_ADAPTER_DIR), use_fast=True)
+    if beyin_tokenizer.pad_token is None:
+        beyin_tokenizer.pad_token = beyin_tokenizer.eos_token
+    state.beyin_tokenizer = beyin_tokenizer
 
     base_llm: Any
     if has_cuda:

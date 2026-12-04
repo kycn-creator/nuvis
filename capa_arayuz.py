@@ -68,7 +68,7 @@ SYSTEM_PROMPT = (
     "çeviren uzman bir tarih ve dil asistanısın."
 )
 
-app = FastAPI(title="Cevdet-Translate v1.0 — Osmanlıca Yapay Zekâ Çeviri Platformu")
+app = FastAPI(title="Nüvis v1.0 — Osmanlıca Okuma ve Çeviri Platformu")
 app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="assets")
 
 
@@ -433,7 +433,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Cevdet-Translate v1.0 — Osmanlıca Yapay Zekâ Çeviri Platformu</title>
+<title>Nüvis v1.0 — Osmanlıca Okuma ve Çeviri Platformu</title>
 <style>
   :root {
     --bg: #0d1117;
@@ -716,9 +716,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <body>
 <header>
   <div class="brand">
-    <img src="/assets/logo.png" alt="Cevdet-Translate Logo" style="width:52px;height:52px;border-radius:12px;object-fit:cover;border:1.5px solid var(--gold);box-shadow:0 0 16px rgba(212,168,83,0.35)" />
+    <img src="/assets/logo.png" alt="Nüvis Logo" style="width:50px;height:50px;border-radius:12px;object-fit:cover;border:1px solid rgba(232,93,74,0.45)" />
     <div>
-      <h1>Cevdet-Translate <span style="font-size:13px;color:var(--blue);font-weight:600;margin-left:6px">v1.0.0</span></h1>
+      <h1>Nüvis <span style="font-size:13px;color:var(--muted);font-weight:600;margin-left:6px">v1.0.0</span></h1>
       <p>Yapay zekâ ile matbu Osmanlıca belgeleri okuma ve günümüz modern Türkçesine çevirme platformu</p>
     </div>
   </div>

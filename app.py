@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-Cevdet-Translate v1.0.0
-=======================
-Osmanlıca Metin ve Belgeler İçin Uçtan Uca Yapay Zekâ Çeviri Platformu.
+Nüvis v1.0.0
+============
+Matbu Osmanlıca Belgeler İçin Yapay Zekâ Okuma ve Çeviri Platformu.
 
 Kullanım:
     python app.py

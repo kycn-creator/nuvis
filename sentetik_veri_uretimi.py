@@ -45,7 +45,7 @@ import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 from tenacity import (
     before_sleep_log,
@@ -403,9 +403,9 @@ class GeminiTranslator:
         class BatchCevirisi(BaseModel):
             ceviriler: list[Ceviri]
 
-        self._types = types
-        self._schema = BatchCevirisi
-        self.client = genai.Client(
+        self._types: Any = types
+        self._schema: Any = BatchCevirisi
+        self.client: Any = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(timeout=timeout_s * 1000),
         )
@@ -417,7 +417,7 @@ class GeminiTranslator:
         self.temperature = temperature
         self.limiter = RateLimiter(rpm)
 
-        self._call = retry(
+        self._call: Any = retry(
             reraise=True,
             retry=retry_if_exception(_is_retryable),
             wait=wait_exponential_jitter(initial=0.5, max=10, jitter=1),
@@ -482,7 +482,7 @@ class GeminiTranslator:
                 raise
             raise FatalAPIError(msg) from exc
 
-        parsed = getattr(resp, "parsed", None)
+        parsed: Any = getattr(resp, "parsed", None)
         if parsed is None:
             txt = (getattr(resp, "text", None) or "").strip()
             if not txt:

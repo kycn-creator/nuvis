@@ -250,7 +250,7 @@ def main() -> None:
              len(train_rows), TRAIN_PATH.name, len(val_rows), VAL_PATH.name)
 
     processor: Any = TrOCRProcessor.from_pretrained(TROCR_MODEL)
-    tokenizer = processor.tokenizer
+    tokenizer: Any = processor.tokenizer
     model: Any = VisionEncoderDecoderModel.from_pretrained(TROCR_MODEL)
 
     # transformers 5.x meta-device yüklemesinde sinusoidal embed_positions.weights
@@ -299,7 +299,7 @@ def main() -> None:
         wer = jiwer.wer(label_str, pred_str)
         return {"cer": round(cer, 4), "wer": round(wer, 4)}
 
-    training_args = Seq2SeqTrainingArguments(
+    training_args: Any = Seq2SeqTrainingArguments(
         output_dir=str(args.output_dir),
         per_device_train_batch_size=args.batch_size,
         per_device_eval_batch_size=args.batch_size,
@@ -333,7 +333,7 @@ def main() -> None:
         sample_every=100,
     )
 
-    trainer = Seq2SeqTrainer(
+    trainer: Any = Seq2SeqTrainer(
         model=model,
         processing_class=processor,
         args=training_args,

@@ -20,6 +20,7 @@ import sys
 import time
 import types
 from pathlib import Path
+from typing import Any
 
 # Transformers & huggingface_hub sürüm uyumsuzluk koruması
 if "transformers.dependency_versions_check" not in sys.modules:
@@ -208,7 +209,7 @@ def main() -> None:
         len(train_rows), args.train_file.name, len(val_rows), args.val_file.name,
     )
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True)
+    tokenizer: Any = AutoTokenizer.from_pretrained(args.model, use_fast=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -219,7 +220,7 @@ def main() -> None:
         bnb_4bit_compute_dtype=torch.bfloat16 if bf16_ok else torch.float16,
     )
 
-    model = AutoModelForCausalLM.from_pretrained(
+    model: Any = AutoModelForCausalLM.from_pretrained(
         args.model,
         quantization_config=bnb_config,
         device_map="auto",
@@ -228,7 +229,7 @@ def main() -> None:
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model)
 
-    peft_config = LoraConfig(
+    peft_config: Any = LoraConfig(
         r=args.lora_r,
         lora_alpha=args.lora_alpha,
         lora_dropout=0.05,
@@ -245,7 +246,7 @@ def main() -> None:
         ],
     )
 
-    sft_config = SFTConfig(
+    sft_config: Any = SFTConfig(
         output_dir=str(args.output_dir),
         num_train_epochs=args.epochs,
         per_device_train_batch_size=args.batch_size,
@@ -272,7 +273,7 @@ def main() -> None:
 
     live_cb = LiveBeyinCallback(val_rows=val_rows, tokenizer=tokenizer, sample_every=100)
 
-    trainer = SFTTrainer(
+    trainer: Any = SFTTrainer(
         model=model,
         args=sft_config,
         train_dataset=train_ds,

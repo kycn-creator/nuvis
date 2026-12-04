@@ -5,7 +5,7 @@
 # Nüvis
 ### Matbu Osmanlıca Belgeler İçin Yapay Zekâ Okuma ve Çeviri Platformu
 
-[![Version](https://img.shields.io/badge/version-1.0.0-E85D4A.svg?style=flat-square)](https://github.com/kycn-creator/Cevdet-Translate)
+[![Version](https://img.shields.io/badge/version-1.0.0-E85D4A.svg?style=flat-square)](https://github.com/kycn-creator/nuvis)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blueviolet?style=flat-square&logo=python)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com)
@@ -86,8 +86,8 @@ Sistem, görme ve anlama görevlerini iki uzman modele ayırır:
 
 ### 1. Depoyu Klonlayın
 ```bash
-git clone https://github.com/kycn-creator/Cevdet-Translate.git
-cd Cevdet-Translate
+git clone https://github.com/kycn-creator/nuvis.git
+cd nuvis
 ```
 
 ### 2. Sanal Ortamı Kurun ve Bağımlılıkları Yükleyin

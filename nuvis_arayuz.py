@@ -63,7 +63,7 @@ DICT_PATH = BASE_DIR / "osmanlica_turkce_sozluk.json"
 
 RELEASE_BASE_URL = os.environ.get(
     "NUVIS_RELEASE_BASE_URL",
-    "https://github.com/kycn-creator/Cevdet-Translate/releases/download/v1.0.0",
+    "https://github.com/kycn-creator/nuvis/releases/download/v1.0.0",
 ).rstrip("/")
 GOZ_ZIP_NAME = "Capa_Goz_TrOCR_final_model.zip"
 BEYIN_ZIP_NAME = "Capa_Beyin_Qwen25_LoRA_final_adapter.zip"

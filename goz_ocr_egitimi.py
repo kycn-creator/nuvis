@@ -87,8 +87,8 @@ class OttomanOCRDataset(Dataset):
     def __len__(self) -> int:
         return len(self.items)
 
-    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
-        entry = self.items[idx]
+    def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
+        entry = self.items[index]
         img_path = self.root_dir / entry["file_name"]
         image = Image.open(img_path).convert("RGB")
         # ÖNEMLİ 1: Osmanlıca satırlar sağdan sola yazıldığı için yatay aynalama (mirror)

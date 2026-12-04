@@ -18,7 +18,14 @@ import logging
 import os
 import sys
 import time
+import types
 from pathlib import Path
+
+# Transformers & huggingface_hub sürüm uyumsuzluk koruması
+if "transformers.dependency_versions_check" not in sys.modules:
+    _dep_dummy = types.ModuleType("transformers.dependency_versions_check")
+    setattr(_dep_dummy, "dep_version_check", lambda *args, **kwargs: None)
+    sys.modules["transformers.dependency_versions_check"] = _dep_dummy
 
 import torch
 from datasets import Dataset

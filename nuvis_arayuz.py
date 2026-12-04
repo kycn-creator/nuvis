@@ -1,19 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Çapa AI — Uçtan Uca Osmanlıca Okuma (Göz) ve Anlamlandırma (Beyin) Web Arayüzü
-==============================================================================
-- Faz 2 (Göz)   : Capa_Goz_TrOCR/final_model (Tam TrOCR + Yatay Aynalama, %87.83 Harf Doğruluğu)
-- Faz 3 (Beyin) : Capa_Beyin_Qwen25_LoRA/final_adapter (Qwen2.5-3B-Instruct 4-Bit QLoRA, %85.02 Token Doğruluğu)
+Nüvis v1.0.0 — Osmanlıca Okuma ve Çeviri Web Arayüzü
+====================================================
+- Göz (OCR)     : Capa_Goz_TrOCR/final_model (TrOCR + Yatay Aynalama)
+- Beyin (LLM)   : Capa_Beyin_Qwen25_LoRA/final_adapter (Qwen2.5-3B-Instruct QLoRA)
 - Sözlük        : osmanlica_turkce_sozluk.json (9.965 Osmanlıca-Türkçe madde)
-- Özellikler    :
-    1) Tek Satır veya Tam Sayfa / Paragraf Görseli Yükleme (OpenCV Otomatik Satır Dilimleme)
-    2) Görsel -> Göz (Latin Transkripsiyon) -> Beyin (Günümüz Türkçesi) Uçtan Uca Okuma
-    3) Doğrudan Osmanlıca Metin Çevirisi (Sadece Beyin Modu)
-    4) 9.965 Maddelik Osmanlıca Sözlük + Yapay Zeka Açıklaması
-    5) Test Setinden (`goz_val.jsonl`) Tek Tıkla Canlı Test Galerisi
 
 Çalıştırma:
-    python capa_arayuz.py
+    python app.py
 Tarayıcı:
     http://localhost:8000
 """
@@ -34,7 +28,7 @@ import zipfile
 
 # Transformers & huggingface_hub sürüm uyumsuzluk bypass'ı
 _dep_dummy = types.ModuleType("transformers.dependency_versions_check")
-_dep_dummy.dep_version_check = lambda *args, **kwargs: None
+setattr(_dep_dummy, "dep_version_check", lambda *args, **kwargs: None)
 sys.modules["transformers.dependency_versions_check"] = _dep_dummy
 
 from pathlib import Path
@@ -84,8 +78,8 @@ app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="asse
 
 
 class EngineState:
-    goz_processor: TrOCRProcessor | None = None
-    goz_model: VisionEncoderDecoderModel | None = None
+    goz_processor: Any = None
+    goz_model: Any = None
     beyin_tokenizer: Any = None
     beyin_model: Any = None
     sozluk: dict[str, str] = {}
@@ -314,9 +308,10 @@ def ensure_models_ready() -> None:
 
 
 def load_engines() -> None:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            reconf(encoding="utf-8")
 
     print("=" * 72, flush=True)
     print("Nüvis v1.0.0 Motorları Başlatılıyor...", flush=True)
@@ -329,7 +324,7 @@ def load_engines() -> None:
     # 1) GÖZ (TrOCR) Yükle
     print(f"[1/3] Göz (OCR) Modeli yükleniyor: {GOZ_MODEL_DIR}", flush=True)
     state.goz_processor = TrOCRProcessor.from_pretrained(str(GOZ_MODEL_DIR))
-    goz_model = VisionEncoderDecoderModel.from_pretrained(str(GOZ_MODEL_DIR))
+    goz_model: Any = VisionEncoderDecoderModel.from_pretrained(str(GOZ_MODEL_DIR))
     pos_emb = goz_model.decoder.model.decoder.embed_positions
     if hasattr(pos_emb, "weights"):
         pos_emb.weights = pos_emb.get_embedding(
@@ -345,6 +340,7 @@ def load_engines() -> None:
     if state.beyin_tokenizer.pad_token is None:
         state.beyin_tokenizer.pad_token = state.beyin_tokenizer.eos_token
 
+    base_llm: Any
     if has_cuda:
         bnb_config = BitsAndBytesConfig(
             load_in_4bit=True,
@@ -368,7 +364,7 @@ def load_engines() -> None:
             device_map="cpu",
             dtype=torch.float32,
         )
-    beyin_model = PeftModel.from_pretrained(base_llm, str(BEYIN_ADAPTER_DIR))
+    beyin_model: Any = PeftModel.from_pretrained(base_llm, str(BEYIN_ADAPTER_DIR))
     beyin_model.config.use_cache = True
     beyin_model.eval()
     state.beyin_model = beyin_model

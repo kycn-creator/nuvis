@@ -10,7 +10,7 @@ Tarayıcı:
     http://localhost:8000
 """
 
-from capa_arayuz import app, load_engines
+from nuvis_arayuz import app, load_engines
 import uvicorn
 
 if __name__ == "__main__":

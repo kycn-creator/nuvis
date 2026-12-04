@@ -120,7 +120,7 @@ python app.py
 
 ```
 ├── app.py                         # Nüvis v1.0.0 ana başlatıcı
-├── capa_arayuz.py                 # FastAPI + Uvicorn web arayüzü ve API
+├── nuvis_arayuz.py                # FastAPI + Uvicorn web arayüzü ve API
 ├── assets/
 │   └── logo.png                   # Nüvis marka logosu
 ├── osmanlica_turkce_sozluk.json   # 9.965 maddelik Osmanlıca-Türkçe sözlük

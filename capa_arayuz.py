@@ -23,10 +23,14 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import re
 import sys
 import time
 import types
+import urllib.error
+import urllib.request
+import zipfile
 
 # Transformers & huggingface_hub sürüm uyumsuzluk bypass'ı
 _dep_dummy = types.ModuleType("transformers.dependency_versions_check")
@@ -62,6 +66,13 @@ BEYIN_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 VAL_JSONL = BASE_DIR / "Goz_Egitim_Seti" / "goz_val.jsonl"
 DATA_DIR = BASE_DIR / "Goz_Egitim_Seti"
 DICT_PATH = BASE_DIR / "osmanlica_turkce_sozluk.json"
+
+RELEASE_BASE_URL = os.environ.get(
+    "NUVIS_RELEASE_BASE_URL",
+    "https://github.com/kycn-creator/Cevdet-Translate/releases/download/v1.0.0",
+).rstrip("/")
+GOZ_ZIP_NAME = "Capa_Goz_TrOCR_final_model.zip"
+BEYIN_ZIP_NAME = "Capa_Beyin_Qwen25_LoRA_final_adapter.zip"
 
 SYSTEM_PROMPT = (
     "Sen Osmanlıca metinleri bağlamına uygun şekilde günümüz modern Türkçesine "
@@ -228,14 +239,91 @@ def beyin_translate(ottoman_text: str, is_word: bool = False) -> str:
     return out
 
 
+def _download_and_extract_release(zip_name: str, check_file: Path, label: str) -> None:
+    """Yerel diskte model ağırlığı yoksa GitHub Releases üzerinden indirip çıkarır."""
+    if check_file.exists():
+        return
+
+    url = f"{RELEASE_BASE_URL}/{zip_name}"
+    tmp_zip = BASE_DIR / f".tmp_{zip_name}"
+    print(f"\n[İndirme] '{label}' yerel diskte bulunamadı.", flush=True)
+    print(f"[İndirme] GitHub Releases üzerinden indiriliyor: {url}", flush=True)
+
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Nuvis/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            total_size = int(resp.headers.get("Content-Length", 0))
+            downloaded = 0
+            chunk_size = 1024 * 1024  # 1 MB
+            last_pct = -1
+            with tmp_zip.open("wb") as out_f:
+                while True:
+                    chunk = resp.read(chunk_size)
+                    if not chunk:
+                        break
+                    out_f.write(chunk)
+                    downloaded += len(chunk)
+                    if total_size > 0:
+                        pct = int(downloaded * 100 / total_size)
+                        if pct != last_pct and (pct % 5 == 0 or pct == 100):
+                            mb_done = downloaded / (1024 * 1024)
+                            mb_tot = total_size / (1024 * 1024)
+                            print(
+                                f"\r  -> {label}: %{pct:3d} ({mb_done:.1f} / {mb_tot:.1f} MB)",
+                                end="",
+                                flush=True,
+                            )
+                            last_pct = pct
+        print("\n[Çıkarma] Arşiv açılıyor...", flush=True)
+        base_resolved = BASE_DIR.resolve()
+        with zipfile.ZipFile(tmp_zip, "r") as zf:
+            for member in zf.infolist():
+                dest = (BASE_DIR / member.filename).resolve()
+                if not str(dest).startswith(str(base_resolved)):
+                    raise RuntimeError(f"Güvensiz arşiv yolu: {member.filename}")
+            zf.extractall(BASE_DIR)
+        print(f"[Tamam] {label} başarıyla hazırlandı: {check_file.parent}", flush=True)
+    except Exception as exc:
+        raise RuntimeError(
+            f"\n❌ '{label}' indirilemedi ({exc}).\n"
+            f"   Beklenen klasör : {check_file.parent}\n"
+            f"   İndirme adresi  : {url}\n"
+            f"   Çözüm: GitHub Releases (v1.0.0) sayfasından '{zip_name}' dosyasını indirip\n"
+            f"   proje ana dizinine ({BASE_DIR}) çıkarın veya modeli kendiniz eğitin."
+        ) from exc
+    finally:
+        if tmp_zip.exists():
+            try:
+                tmp_zip.unlink()
+            except OSError:
+                pass
+
+
+def ensure_models_ready() -> None:
+    """Göz ve Beyin model ağırlıklarının yerel diskte mevcut olduğundan emin olur."""
+    _download_and_extract_release(
+        GOZ_ZIP_NAME,
+        GOZ_MODEL_DIR / "config.json",
+        "Göz (TrOCR OCR Modeli)",
+    )
+    _download_and_extract_release(
+        BEYIN_ZIP_NAME,
+        BEYIN_ADAPTER_DIR / "adapter_config.json",
+        "Beyin (Qwen2.5 QLoRA Adaptörü)",
+    )
+
+
 def load_engines() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
 
     print("=" * 72, flush=True)
-    print("Çapa AI Motorları Yükleniyor...", flush=True)
-    bf16_ok = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    print("Nüvis v1.0.0 Motorları Başlatılıyor...", flush=True)
+    ensure_models_ready()
+
+    has_cuda = torch.cuda.is_available()
+    bf16_ok = has_cuda and torch.cuda.is_bf16_supported()
     dt = torch.bfloat16 if bf16_ok else torch.float16
 
     # 1) GÖZ (TrOCR) Yükle
@@ -251,24 +339,35 @@ def load_engines() -> None:
     goz_model.eval()
     state.goz_model = goz_model
 
-    # 2) BEYİN (Qwen2.5-3B 4-bit + LoRA) Yükle
-    print(f"[2/3] Beyin (Qwen2.5 QLoRA) Modeli yükleniyor: {BEYIN_ADAPTER_DIR}", flush=True)
+    # 2) BEYİN (Qwen2.5-3B + LoRA) Yükle
+    print(f"[2/3] Beyin (Qwen2.5 LoRA) Modeli yükleniyor: {BEYIN_ADAPTER_DIR}", flush=True)
     state.beyin_tokenizer = AutoTokenizer.from_pretrained(str(BEYIN_ADAPTER_DIR), use_fast=True)
     if state.beyin_tokenizer.pad_token is None:
         state.beyin_tokenizer.pad_token = state.beyin_tokenizer.eos_token
 
-    bnb_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=dt,
-    )
-    base_llm = AutoModelForCausalLM.from_pretrained(
-        BEYIN_BASE_MODEL,
-        quantization_config=bnb_config,
-        device_map="auto",
-        dtype=dt,
-    )
+    if has_cuda:
+        bnb_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=dt,
+        )
+        base_llm = AutoModelForCausalLM.from_pretrained(
+            BEYIN_BASE_MODEL,
+            quantization_config=bnb_config,
+            device_map="auto",
+            dtype=dt,
+        )
+    else:
+        print(
+            "[Uyarı] NVIDIA CUDA GPU algılanmadı — CPU modunda yükleniyor (daha yavaş çalışabilir, ~8 GB RAM gerekir).",
+            flush=True,
+        )
+        base_llm = AutoModelForCausalLM.from_pretrained(
+            BEYIN_BASE_MODEL,
+            device_map="cpu",
+            dtype=torch.float32,
+        )
     beyin_model = PeftModel.from_pretrained(base_llm, str(BEYIN_ADAPTER_DIR))
     beyin_model.config.use_cache = True
     beyin_model.eval()
@@ -311,7 +410,10 @@ def load_engines() -> None:
                     )
 
     vram_gb = torch.cuda.memory_allocated(0) / (1024**3) if torch.cuda.is_available() else 0.0
-    print(f"Çapa AI Hazır! Toplam GPU VRAM Kullanımı: {vram_gb:.2f} GB", flush=True)
+    if torch.cuda.is_available():
+        print(f"Nüvis v1.0.0 Hazır! Toplam GPU VRAM Kullanımı: {vram_gb:.2f} GB", flush=True)
+    else:
+        print("Nüvis v1.0.0 Hazır! (CPU Modu)", flush=True)
     print("Tarayıcıdan açın -> http://localhost:8000", flush=True)
     print("=" * 72, flush=True)
 

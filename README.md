@@ -70,6 +70,18 @@ Sistem, görme ve anlama görevlerini iki uzman modele ayırır:
 
 ---
 
+## ⚙️ Sistem ve Donanım Gereksinimleri
+
+| Çalışma Modu | Donanım | Bellek (VRAM / RAM) | Not |
+| :--- | :--- | :---: | :--- |
+| **Önerilen (GPU)** | NVIDIA CUDA Destekli GPU | **≥ 4 GB VRAM** (~3.5 GB kullanım) | 4-bit NF4 QLoRA ile hızlı okuma ve çeviri |
+| **Yedek (CPU)** | Modern Çok Çekirdekli CPU | **≥ 12 GB RAM** | CUDA GPU yoksa otomatik CPU moduna geçer (daha yavaş çalışır) |
+
+* **Disk Alanı:** Eğitilmiş Göz (~1.5 GB) ve Beyin (~125 MB) ağırlıkları + temel Qwen2.5 modeli için en az **10 GB** boş alan önerilir.
+* **Otomatik Model İndirme:** `python app.py` ilk kez çalıştırıldığında, yerel diskte eksik olan eğitilmiş model ağırlıkları (`Capa_Goz_TrOCR/final_model` ve `Capa_Beyin_Qwen25_LoRA/final_adapter`) bu deponun **GitHub Releases (`v1.0.0`)** sekmesinden otomatik olarak indirilir ve çıkarılır.
+
+---
+
 ## 💻 Hızlı Başlangıç
 
 ### 1. Depoyu Klonlayın
@@ -91,7 +103,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Tarayıcınızdan açın: **`http://localhost:8000`**
+> **İlk Çalıştırma Notu:** Model ağırlıkları yerel klasörde yoksa otomatik olarak GitHub Releases (`v1.0.0`) üzerinden indirilir. İndirme tamamlandığında tarayıcınızdan **`http://localhost:8000`** adresini açabilirsiniz.
 
 ---
 

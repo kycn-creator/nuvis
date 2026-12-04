@@ -15,9 +15,11 @@ build/
 .uretim.lock
 
 # Heavy AI Model Weights (>100MB cannot be pushed to standard GitHub repos)
-# Checkpoints & model weights should be stored on HuggingFace Hub or local disk
+# Model weights are distributed via GitHub Releases (v1.0.0) and auto-downloaded on first run
 Capa_Goz_TrOCR/
 Capa_Beyin_Qwen25_LoRA/
+release_assets/
+*.zip
 *.safetensors
 *.bin
 *.pt

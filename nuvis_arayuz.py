@@ -165,7 +165,7 @@ def segment_lines_opencv(pil_img: Image.Image) -> tuple[list[tuple[int, int, int
 
     # Satır kutularına üst/alt/yan nefes payı (padding) ekle
     final_boxes: list[tuple[int, int, int, int]] = []
-    annotated = rgb.copy()
+    annotated: Any = rgb.copy()
     pad_y = max(4, int(h * 0.006))
     pad_x = max(8, int(w * 0.01))
 
@@ -175,8 +175,8 @@ def segment_lines_opencv(pil_img: Image.Image) -> tuple[list[tuple[int, int, int
         px2 = min(w, x2 + pad_x)
         py2 = min(h, y2 + pad_y)
         final_boxes.append((px1, py1, px2, py2))
-        cv2.rectangle(annotated, (px1, py1), (px2, py2), (212, 168, 83), 2)
-        cv2.putText(
+        cv2.rectangle(annotated, (px1, py1), (px2, py2), (212, 168, 83), 2)  # type: ignore[call-overload]
+        cv2.putText(  # type: ignore[call-overload]
             annotated,
             f"#{idx}",
             (max(4, px1 + 4), max(18, py1 + 18)),

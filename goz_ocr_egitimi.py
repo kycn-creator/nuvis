@@ -23,6 +23,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import jiwer
 import torch
@@ -67,7 +68,7 @@ class OttomanOCRDataset(Dataset):
         self,
         items: list[dict],
         root_dir: Path,
-        processor: TrOCRProcessor,
+        processor: Any,
         max_target_length: int = 128,
     ):
         self.items = items
@@ -117,7 +118,7 @@ class LiveRelationshipCallback(TrainerCallback):
         self,
         val_rows: list[dict],
         root_dir: Path,
-        processor: TrOCRProcessor,
+        processor: Any,
         sample_every: int = 100,
     ):
         self.val_rows = val_rows
@@ -206,9 +207,10 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            reconf(encoding="utf-8")
 
     logging.basicConfig(
         level=logging.INFO,
@@ -240,9 +242,9 @@ def main() -> None:
     log.info("Göz Veri Seti -> Eğitim: %d (%s) | Doğrulama: %d (%s)",
              len(train_rows), TRAIN_PATH.name, len(val_rows), VAL_PATH.name)
 
-    processor = TrOCRProcessor.from_pretrained(TROCR_MODEL)
+    processor: Any = TrOCRProcessor.from_pretrained(TROCR_MODEL)
     tokenizer = processor.tokenizer
-    model = VisionEncoderDecoderModel.from_pretrained(TROCR_MODEL)
+    model: Any = VisionEncoderDecoderModel.from_pretrained(TROCR_MODEL)
 
     # transformers 5.x meta-device yüklemesinde sinusoidal embed_positions.weights
     # meta tensör olarak kaldığı için gerçek CUDA tensörü olarak yeniden oluşturuyoruz:

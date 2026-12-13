@@ -803,6 +803,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
     border-radius: 8px;
     padding: 12px;
     margin-top: 10px;
+    transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
+  }
+  .line-card.edited {
+    border-color: rgba(212, 168, 83, 0.7);
+    box-shadow: inset 3px 0 0 var(--gold);
+  }
+  .line-card.loading {
+    opacity: 0.85;
   }
   .line-card img {
     max-width: 100%;
@@ -810,6 +818,145 @@ HTML_PAGE = r"""<!DOCTYPE html>
     border-radius: 4px;
     margin-bottom: 8px;
     border: 1px solid #2b313a;
+    display: block;
+  }
+  .lines-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-top: 14px;
+  }
+  .lines-toolbar-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .lines-toolbar-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .line-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .line-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .line-title {
+    font-size: 12px;
+    color: var(--gold);
+    font-weight: 700;
+  }
+  .status-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }
+  .edited-badge {
+    background: rgba(212, 168, 83, 0.16);
+    color: var(--gold);
+    border-color: rgba(212, 168, 83, 0.45);
+  }
+  .stale-badge {
+    background: rgba(242, 166, 90, 0.14);
+    color: #f2a65a;
+    border-color: rgba(242, 166, 90, 0.4);
+  }
+  .updated-badge {
+    background: rgba(63, 185, 80, 0.14);
+    color: var(--green);
+    border-color: rgba(63, 185, 80, 0.4);
+  }
+  .line-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-sm {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    transition: all 0.15s;
+  }
+  .btn-sm:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-sm-primary {
+    background: var(--gold);
+    color: #0d1117;
+    border-color: var(--gold);
+  }
+  .btn-sm-primary:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+  .btn-sm-ghost {
+    background: var(--panel-alt);
+    color: var(--text);
+  }
+  .btn-sm-ghost:hover:not(:disabled) {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .line-field-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin: 4px 0;
+  }
+  .line-edit-input {
+    width: 100%;
+    min-height: 52px;
+    resize: vertical;
+    background: #0d1117;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.45;
+    transition: border-color 0.15s;
+  }
+  .line-edit-input:focus {
+    outline: none;
+    border-color: var(--gold);
+  }
+  .line-modern-box {
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: rgba(88, 166, 255, 0.06);
+    border: 1px solid rgba(88, 166, 255, 0.22);
+    border-radius: 6px;
+    font-size: 14px;
+    color: #a5d6ff;
+    white-space: pre-wrap;
+  }
+  .line-modern-box.loading-text {
+    color: var(--muted);
+    font-style: italic;
   }
 </style>
 </head>
@@ -944,6 +1091,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
 let currentImageB64 = null;
 let currentGroundTruth = null;
 let samplesData = [];
+let ocrLinesState = [];
+let isBatchRetranslating = false;
 
 function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach((b, i) => {
@@ -1010,6 +1159,321 @@ dz.addEventListener('drop', e => {
   if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
 });
 
+function syncTopSummary() {
+  const fullOttoman = ocrLinesState.map(l => l.currentOttoman).join('\n').trim();
+  const fullModern = ocrLinesState.map(l => l.currentModern).join('\n').trim();
+  document.getElementById('gozText').textContent = fullOttoman || '(Boş)';
+  document.getElementById('beyinText').textContent = fullModern || '(Boş)';
+}
+
+function updateToolbarState() {
+  const editedCount = ocrLinesState.filter(l => l.isEdited || l.needsRetranslate).length;
+  const pill = document.getElementById('editedCountPill');
+  const editBtn = document.getElementById('retranslateEditedBtn');
+  const allBtn = document.getElementById('retranslateAllBtn');
+  if (pill) {
+    pill.textContent = editedCount > 0
+      ? `${editedCount} satır düzenlendi`
+      : 'Satırlara tıklayarak transkripsiyonu düzeltebilirsiniz';
+  }
+  if (editBtn && !isBatchRetranslating) {
+    editBtn.disabled = editedCount === 0;
+  }
+  if (allBtn && !isBatchRetranslating) {
+    allBtn.disabled = ocrLinesState.length === 0;
+  }
+}
+
+function updateLineCardUI(idx) {
+  const item = ocrLinesState[idx];
+  const card = document.getElementById(`lineCard-${idx}`);
+  if (!item || !card) return;
+
+  card.classList.toggle('edited', item.isEdited);
+  card.classList.toggle('loading', item.isLoading);
+
+  const badgesBox = document.getElementById(`lineBadges-${idx}`);
+  if (badgesBox) {
+    badgesBox.innerHTML = '';
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'line-title';
+    titleSpan.textContent = `Satır #${item.index}`;
+    badgesBox.appendChild(titleSpan);
+
+    if (item.isEdited) {
+      const eb = document.createElement('span');
+      eb.className = 'status-badge edited-badge';
+      eb.textContent = 'Düzenlendi';
+      badgesBox.appendChild(eb);
+    }
+    if (item.needsRetranslate) {
+      const sb = document.createElement('span');
+      sb.className = 'status-badge stale-badge';
+      sb.textContent = 'Çeviri bekliyor';
+      badgesBox.appendChild(sb);
+    } else if (item.isRetranslated) {
+      const ub = document.createElement('span');
+      ub.className = 'status-badge updated-badge';
+      ub.textContent = 'Çeviri güncellendi';
+      badgesBox.appendChild(ub);
+    }
+  }
+
+  const reBtn = document.getElementById(`lineRetransBtn-${idx}`);
+  if (reBtn) {
+    reBtn.disabled = item.isLoading;
+    reBtn.textContent = item.isLoading ? 'Çevriliyor...' : 'Çeviriyi Yenile';
+  }
+
+  const resetBtn = document.getElementById(`lineResetBtn-${idx}`);
+  if (resetBtn) {
+    const canReset = item.isEdited || item.currentModern !== item.originalModern;
+    resetBtn.style.display = canReset ? 'inline-block' : 'none';
+    resetBtn.disabled = item.isLoading;
+  }
+
+  const modernBox = document.getElementById(`lineModern-${idx}`);
+  if (modernBox) {
+    modernBox.classList.toggle('loading-text', item.isLoading);
+    modernBox.textContent = item.isLoading
+      ? 'Çeviri yenileniyor...'
+      : (item.currentModern || '(Boş)');
+  }
+}
+
+function renderLines() {
+  const lc = document.getElementById('linesContainer');
+  lc.innerHTML = '';
+  if (!ocrLinesState.length) return;
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'lines-toolbar';
+
+  const info = document.createElement('div');
+  info.className = 'lines-toolbar-info';
+  const infoStrong = document.createElement('strong');
+  infoStrong.textContent = `Satır Düzenleme (${ocrLinesState.length})`;
+  const pill = document.createElement('span');
+  pill.id = 'editedCountPill';
+  pill.style.color = 'var(--muted)';
+  info.appendChild(infoStrong);
+  info.appendChild(pill);
+
+  const toolbarActions = document.createElement('div');
+  toolbarActions.className = 'lines-toolbar-actions';
+
+  const editBtn = document.createElement('button');
+  editBtn.id = 'retranslateEditedBtn';
+  editBtn.className = 'btn-sm btn-sm-primary';
+  editBtn.textContent = 'Düzenlenenleri Yeniden Çevir';
+  editBtn.onclick = () => retranslateEditedLines();
+
+  const allBtn = document.createElement('button');
+  allBtn.id = 'retranslateAllBtn';
+  allBtn.className = 'btn-sm btn-sm-ghost';
+  allBtn.textContent = 'Tümünü Yeniden Çevir';
+  allBtn.onclick = () => retranslateAllLines();
+
+  toolbarActions.appendChild(editBtn);
+  toolbarActions.appendChild(allBtn);
+  toolbar.appendChild(info);
+  toolbar.appendChild(toolbarActions);
+  lc.appendChild(toolbar);
+
+  ocrLinesState.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.id = `lineCard-${idx}`;
+    card.className = 'line-card';
+
+    const header = document.createElement('div');
+    header.className = 'line-card-header';
+
+    const badgesBox = document.createElement('div');
+    badgesBox.id = `lineBadges-${idx}`;
+    badgesBox.className = 'line-badges';
+
+    const actions = document.createElement('div');
+    actions.className = 'line-actions';
+
+    const reBtn = document.createElement('button');
+    reBtn.id = `lineRetransBtn-${idx}`;
+    reBtn.className = 'btn-sm btn-sm-primary';
+    reBtn.textContent = 'Çeviriyi Yenile';
+    reBtn.onclick = () => retranslateLine(idx);
+
+    const resetBtn = document.createElement('button');
+    resetBtn.id = `lineResetBtn-${idx}`;
+    resetBtn.className = 'btn-sm btn-sm-ghost';
+    resetBtn.textContent = 'Sıfırla';
+    resetBtn.onclick = () => resetLine(idx);
+
+    actions.appendChild(reBtn);
+    actions.appendChild(resetBtn);
+    header.appendChild(badgesBox);
+    header.appendChild(actions);
+    card.appendChild(header);
+
+    if (item.crop_b64) {
+      const img = document.createElement('img');
+      img.src = item.crop_b64;
+      img.alt = `Satır #${item.index}`;
+      card.appendChild(img);
+    }
+
+    const editLabel = document.createElement('div');
+    editLabel.className = 'line-field-label';
+    editLabel.textContent = 'Okunan Metin (Düzenlenebilir • Çevirmek için Ctrl+Enter)';
+    card.appendChild(editLabel);
+
+    const textarea = document.createElement('textarea');
+    textarea.id = `lineInput-${idx}`;
+    textarea.className = 'line-edit-input';
+    textarea.rows = 2;
+    textarea.value = item.currentOttoman;
+    textarea.addEventListener('input', () => {
+      item.currentOttoman = textarea.value;
+      item.isEdited = item.currentOttoman.trim() !== item.originalOttoman.trim();
+      item.needsRetranslate = true;
+      item.isRetranslated = false;
+      updateLineCardUI(idx);
+      syncTopSummary();
+      updateToolbarState();
+    });
+    textarea.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        retranslateLine(idx);
+      }
+    });
+    card.appendChild(textarea);
+
+    const modernLabel = document.createElement('div');
+    modernLabel.className = 'line-field-label';
+    modernLabel.style.marginTop = '8px';
+    modernLabel.textContent = 'Günümüz Türkçesi';
+    card.appendChild(modernLabel);
+
+    const modernBox = document.createElement('div');
+    modernBox.id = `lineModern-${idx}`;
+    modernBox.className = 'line-modern-box';
+    card.appendChild(modernBox);
+
+    lc.appendChild(card);
+    updateLineCardUI(idx);
+  });
+
+  updateToolbarState();
+}
+
+async function retranslateLine(idx) {
+  const item = ocrLinesState[idx];
+  if (!item || item.isLoading) return;
+
+  const singleLineText = item.currentOttoman.replace(/\r?\n+/g, ' ').trim();
+  if (!singleLineText) {
+    item.currentModern = '';
+    item.needsRetranslate = false;
+    item.isRetranslated = item.isEdited;
+    updateLineCardUI(idx);
+    syncTopSummary();
+    updateToolbarState();
+    return;
+  }
+
+  item.isLoading = true;
+  updateLineCardUI(idx);
+
+  try {
+    const res = await fetch('/api/translate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text: singleLineText})
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    item.currentModern = data.modern || '';
+    item.needsRetranslate = false;
+    item.isRetranslated = item.isEdited;
+  } catch (err) {
+    alert(`Satır #${item.index} çevirisi yenilenemedi: ${err.message || err}`);
+  } finally {
+    item.isLoading = false;
+    updateLineCardUI(idx);
+    syncTopSummary();
+    updateToolbarState();
+  }
+}
+
+async function retranslateEditedLines() {
+  if (isBatchRetranslating) return;
+  let targets = ocrLinesState
+    .map((item, idx) => (item.needsRetranslate ? idx : -1))
+    .filter(idx => idx !== -1);
+  if (!targets.length) {
+    targets = ocrLinesState
+      .map((item, idx) => (item.isEdited ? idx : -1))
+      .filter(idx => idx !== -1);
+  }
+  if (!targets.length) return;
+
+  isBatchRetranslating = true;
+  const editBtn = document.getElementById('retranslateEditedBtn');
+  const allBtn = document.getElementById('retranslateAllBtn');
+  if (editBtn) editBtn.disabled = true;
+  if (allBtn) allBtn.disabled = true;
+
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      if (editBtn) editBtn.textContent = `Çevriliyor (${i + 1}/${targets.length})...`;
+      await retranslateLine(targets[i]);
+    }
+  } finally {
+    isBatchRetranslating = false;
+    if (editBtn) editBtn.textContent = 'Düzenlenenleri Yeniden Çevir';
+    updateToolbarState();
+  }
+}
+
+async function retranslateAllLines() {
+  if (isBatchRetranslating || !ocrLinesState.length) return;
+
+  isBatchRetranslating = true;
+  const editBtn = document.getElementById('retranslateEditedBtn');
+  const allBtn = document.getElementById('retranslateAllBtn');
+  if (editBtn) editBtn.disabled = true;
+  if (allBtn) allBtn.disabled = true;
+
+  try {
+    for (let i = 0; i < ocrLinesState.length; i++) {
+      if (allBtn) allBtn.textContent = `Çevriliyor (${i + 1}/${ocrLinesState.length})...`;
+      await retranslateLine(i);
+    }
+  } finally {
+    isBatchRetranslating = false;
+    if (allBtn) allBtn.textContent = 'Tümünü Yeniden Çevir';
+    updateToolbarState();
+  }
+}
+
+function resetLine(idx) {
+  const item = ocrLinesState[idx];
+  if (!item || item.isLoading) return;
+  item.currentOttoman = item.originalOttoman;
+  item.currentModern = item.originalModern;
+  item.isEdited = false;
+  item.needsRetranslate = false;
+  item.isRetranslated = false;
+
+  const textarea = document.getElementById(`lineInput-${idx}`);
+  if (textarea) textarea.value = item.originalOttoman;
+
+  updateLineCardUI(idx);
+  syncTopSummary();
+  updateToolbarState();
+}
+
 async function runOCR() {
   if (!currentImageB64) {
     alert('Lütfen önce bir görsel yükleyin veya aşağıdaki hazır örneklerden birine tıklayın.');
@@ -1018,6 +1482,8 @@ async function runOCR() {
   const btn = document.getElementById('runOcrBtn');
   btn.disabled = true;
   btn.textContent = 'Okunuyor ve Çevriliyor...';
+  ocrLinesState = [];
+  document.getElementById('linesContainer').innerHTML = '';
   document.getElementById('gozText').textContent = 'Belgedeki satırlar okunuyor...';
   document.getElementById('beyinText').textContent = 'Günümüz Türkçesine çevriliyor...';
 
@@ -1046,21 +1512,20 @@ async function runOCR() {
       document.getElementById('gtBlock').style.display = 'none';
     }
 
-    const lc = document.getElementById('linesContainer');
-    lc.innerHTML = '';
-    if (data.lines.length > 1) {
-      data.lines.forEach(ln => {
-        const div = document.createElement('div');
-        div.className = 'line-card';
-        div.innerHTML = `
-          <div style="font-size:12px;color:var(--gold);font-weight:700;margin-bottom:4px">Satır #${ln.index}</div>
-          <img src="${ln.crop_b64}" />
-          <div style="font-size:14px;color:#c9d1d9"><strong>Okunan Metin:</strong> ${ln.ottoman}</div>
-          <div style="font-size:14px;color:#a5d6ff;margin-top:4px"><strong>Günümüz Türkçesi:</strong> ${ln.modern}</div>
-        `;
-        lc.appendChild(div);
-      });
-    }
+    ocrLinesState = (data.lines || []).map(ln => ({
+      index: ln.index,
+      crop_b64: ln.crop_b64,
+      originalOttoman: ln.ottoman || '',
+      originalModern: ln.modern || '',
+      currentOttoman: ln.ottoman || '',
+      currentModern: ln.modern || '',
+      isEdited: false,
+      needsRetranslate: false,
+      isRetranslated: false,
+      isLoading: false
+    }));
+    renderLines();
+    syncTopSummary();
   } finally {
     btn.disabled = false;
     btn.textContent = 'Metni Oku ve Çevir';

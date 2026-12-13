@@ -43,7 +43,7 @@ Sistem, görme ve anlama görevlerini iki uzman modele ayırır:
                   │   • ViT Encoder + TrOCR Decoder           │
                   │   • Yatay Aynalama (Mirroring) Hizalaması │
                   │   • 225.7M Parametre                      │
-                  │   • Harf Doğruluğu: %87.83 (CER: %12.17)  │
+                  │   • Harf Doğruluğu: %87.83 (CER: %12.17 | WER: %39.85)  │
                   └─────────────────────┬─────────────────────┘
                                         │  Latin Transkripsiyon
                                         ▼
@@ -65,8 +65,12 @@ Sistem, görme ve anlama görevlerini iki uzman modele ayırır:
 
 | Bileşen | Mimari / Yöntem | Doğruluk | Hata / Kayıp (Loss) |
 | :--- | :--- | :---: | :---: |
-| **Göz (OCR)** | `microsoft/trocr-base-stage1` + Yatay Aynalama | **%87.83 Harf Doğruluğu** | CER: %12.17 &bull; Eval Loss: 0.6524 |
+| **Göz (OCR)** | `microsoft/trocr-base-stage1` + Yatay Aynalama | **%87.83 Harf Doğruluğu** (Kelime: %60.15) | CER: %12.17 &bull; WER: %39.85 &bull; Eval Loss: 0.6524 |
 | **Beyin (Çeviri)** | `Qwen2.5-3B-Instruct` (4-Bit NF4 QLoRA) | **%85.02 Token Doğruluğu** | Eval Loss: 0.7590 &bull; Train Loss: 0.6784 |
+
+> **Veri Kaynakları Notu:**
+> - **Göz (OCR) verileri (`Goz_Egitim_Seti/`, 8.016 satır):** Sentetik değildir; Hugging Face üzerindeki gerçek matbu arşiv veri setlerinden (`OttomanNLP/Akis-Ottoman-Dataset` ve `asparius/ottoman-ocr-8k`) derlenmiştir.
+> - **`sentetik_veri_uretimi.py`:** OCR görselleri üretmek için değil, **yalnızca Beyin (çeviri) modeli** için gerçek Osmanlıca satırların modern Türkçe çeviri çiftlerini oluşturmak amacıyla kullanılmıştır.
 
 ---
 
@@ -124,13 +128,14 @@ python app.py
 ├── assets/
 │   └── logo.png                   # Nüvis marka logosu
 ├── osmanlica_turkce_sozluk.json   # 9.965 maddelik Osmanlıca-Türkçe sözlük
-├── sentetik_veri_uretimi.py       # 8.000 satırlık sentetik veri üretim betiği
+├── sentetik_veri_uretimi.py       # Beyin çeviri çiftleri için sentetik metin üretim betiği (OCR görseli üretmez)
 ├── veri_birlestirme.py            # Train / Validation veri seti bölücü
 ├── goz_ocr_egitimi.py             # TrOCR OCR eğitim betiği
 ├── beyin_lora_egitimi.py          # Qwen2.5 QLoRA eğitim betiği
+├── benchmark_beyin.py             # Beyin modeli chrF++ / BLEU değerlendirme betiği
 ├── beyin_train.jsonl              # Beyin eğitim seti (17.066 kayıt)
 ├── beyin_val.jsonl                # Beyin doğrulama seti (897 kayıt)
-├── Goz_Egitim_Seti/               # Göz eğitim seti (8.016 satır görseli ve jsonl)
+├── Goz_Egitim_Seti/               # Gerçek arşiv OCR veri seti (Hugging Face Akis + Asparius, 8.016 satır)
 ├── requirements.txt               # Python bağımlılıkları
 ├── LICENSE                        # MIT Lisansı
 └── .gitignore                     # Git tarafından göz ardı edilecek dosyalar

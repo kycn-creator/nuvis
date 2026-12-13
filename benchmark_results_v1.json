@@ -1,0 +1,117 @@
+{
+  "model": "Qwen/Qwen2.5-3B-Instruct",
+  "adapter": "C:\\Users\\ensar\\Desktop\\ottoman\\Capa_Beyin_Qwen25_LoRA\\final_adapter",
+  "val_file": "C:\\Users\\ensar\\Desktop\\ottoman\\beyin_val.jsonl",
+  "evaluated_count": 10,
+  "limit": 10,
+  "elapsed_sec": 30.41,
+  "sacrebleu_version": "2.6.0",
+  "metrics": {
+    "chrf_pp": 47.21,
+    "bleu": 11.56
+  },
+  "by_type": {
+    "sentence": {
+      "count": 3,
+      "chrf_pp": 62.17,
+      "bleu": 25.12
+    },
+    "dictionary": {
+      "count": 7,
+      "chrf_pp": 10.72,
+      "bleu": 4.49
+    }
+  },
+  "worst_10_examples": [
+    {
+      "index": 4,
+      "type": "dictionary",
+      "input": "Osmanlıca Kelime/Tamlama: serâser",
+      "reference": "bir baştan bir başa.",
+      "prediction": "1.köle. 2.serap.",
+      "chrf_pp": 4.86,
+      "bleu": 5.52
+    },
+    {
+      "index": 1,
+      "type": "dictionary",
+      "input": "Osmanlıca Kelime/Tamlama: kenîse",
+      "reference": "kilise.",
+      "prediction": "kapanış, kapatma.",
+      "chrf_pp": 8.06,
+      "bleu": 15.97
+    },
+    {
+      "index": 8,
+      "type": "dictionary",
+      "input": "Osmanlıca Kelime/Tamlama: hemm",
+      "reference": "kaygı.",
+      "prediction": "1.ki, da. 2.bunlar.",
+      "chrf_pp": 9.04,
+      "bleu": 4.2
+    },
+    {
+      "index": 0,
+      "type": "dictionary",
+      "input": "Osmanlıca Kelime/Tamlama: temâyül",
+      "reference": "eğilim.",
+      "prediction": "1.düşünme, düşünceli olma. 2.kavrama.",
+      "chrf_pp": 10.38,
+      "bleu": 3.75
+    },
+    {
+      "index": 2,
+      "type": "dictionary",
+      "input": "Osmanlıca Kelime/Tamlama: iştihâ",
+      "reference": "iştah.",
+      "prediction": "1.yok etme, silme. 2.silahlama.",
+      "chrf_pp": 11.58,
+      "bleu": 3.75
+    },
+    {
+      "index": 7,
+      "type": "dictionary",
+      "input": "Osmanlıca Kelime/Tamlama: hayâlen",
+      "reference": "hayali olarak.",
+      "prediction": "gönlü rahat, huzurlu.",
+      "chrf_pp": 11.74,
+      "bleu": 10.68
+    },
+    {
+      "index": 3,
+      "type": "dictionary",
+      "input": "Osmanlıca Kelime/Tamlama: vâk ıa",
+      "reference": "1.olay. 2.gerçek.",
+      "prediction": "1.katılım. 2.birlik.",
+      "chrf_pp": 17.86,
+      "bleu": 27.05
+    },
+    {
+      "index": 5,
+      "type": "sentence",
+      "input": "Latin Osmanlıca Metin: bileceğine itminan hasıl eylesin.",
+      "reference": "bileceğine kanaat getirip emin olsun.",
+      "prediction": "bileceğine inandığını söyleyin.",
+      "chrf_pp": 28.74,
+      "bleu": 11.52
+    },
+    {
+      "index": 9,
+      "type": "sentence",
+      "input": "Latin Osmanlıca Metin: cümle seyislerin silsileleri ana müntehidir ki Haccâc-ı Zâlim’in şehîd hançer gadrîdir.",
+      "reference": "tüm seyislerin silsileleri ona varır ki Haccac-ı Zalim'in şehit hançeri gazabıdır.",
+      "prediction": "tüm seyislerin silsileleri ana sonucu olur ki Hacivat-ı Zâlim'in şehit hançeri gidericidır.",
+      "chrf_pp": 58.99,
+      "bleu": 15.73
+    },
+    {
+      "index": 6,
+      "type": "sentence",
+      "input": "Latin Osmanlıca Metin: Evvelki gün size ziyarete geldiğimde takip edildiğimi söylememiştim. Avdetimde biri sarı bıyıklı",
+      "reference": "Evvelki gün size ziyarete geldiğimde takip edildiğimi söylememiştim. Dönüşümde biri sarı bıyıklı",
+      "prediction": "Önceki gün size ziyarete geldiğimde takip edildiğini söylememiştim. Geri döndüğümde biri sarı bıyıklı",
+      "chrf_pp": 77.18,
+      "bleu": 39.07
+    }
+  ]
+}

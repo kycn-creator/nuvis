@@ -195,6 +195,9 @@ def segment_lines_opencv(pil_img: Image.Image) -> tuple[list[tuple[int, int, int
 def goz_read_line(line_img: Image.Image) -> str:
     """Tek bir Osmanlıca satır görselini yatay aynalayarak Göz (TrOCR) modeliyle okur."""
     assert state.goz_processor is not None and state.goz_model is not None
+    gen_cfg = getattr(state.goz_model, "generation_config", None)
+    if gen_cfg is not None:
+        gen_cfg.max_length = None
     mirrored = ImageOps.mirror(line_img.convert("RGB"))
     pix = state.goz_processor(mirrored, return_tensors="pt").pixel_values.to(state.device)
     with torch.no_grad():
@@ -335,6 +338,8 @@ def load_engines() -> None:
         ).to(state.device)
     goz_model.to(state.device)
     goz_model.eval()
+    if getattr(goz_model, "generation_config", None) is not None:
+        goz_model.generation_config.max_length = None
     state.goz_model = goz_model
 
     # 2) BEYİN (Qwen2.5-3B + LoRA) Yükle
@@ -462,7 +467,9 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
         skew_angle = 0.0
     else:
         res_v2 = segment_page_v2(
-            pil_img, force_single_line=(req.mode == "single_line")
+            pil_img,
+            force_single_line=(req.mode == "single_line"),
+            force_full_page=(req.mode == "full_page"),
         )
         boxes = res_v2.boxes
         crops = res_v2.crops
@@ -1359,7 +1366,8 @@ function renderLines() {
     textarea.addEventListener('input', () => {
       item.currentOttoman = textarea.value;
       item.isEdited = item.currentOttoman.trim() !== item.originalOttoman.trim();
-      item.needsRetranslate = true;
+      const backToOriginal = !item.isEdited && item.currentModern === item.originalModern;
+      item.needsRetranslate = !backToOriginal;
       item.isRetranslated = false;
       updateLineCardUI(idx);
       syncTopSummary();
@@ -1530,7 +1538,8 @@ async function runOCR() {
     document.getElementById('previewImg').src = data.annotated_b64;
     document.getElementById('gozText').textContent = data.full_ottoman || '(Boş)';
     document.getElementById('beyinText').textContent = data.full_modern || '(Boş)';
-    document.getElementById('ocrTiming').textContent = `${data.line_count} satır • ${data.elapsed_sec} sn`;
+    const colSuffix = (data.column_count && data.column_count > 1) ? ` (${data.column_count} sütun)` : '';
+    document.getElementById('ocrTiming').textContent = `${data.line_count} satır${colSuffix} • ${data.elapsed_sec} sn`;
 
     if (data.lines.length === 1 && data.lines[0].ground_truth) {
       document.getElementById('gtBlock').style.display = 'block';

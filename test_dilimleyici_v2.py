@@ -151,8 +151,27 @@ def test_skewed_bordered_two_column_page() -> None:
     )
 
 
+def test_force_full_page_override() -> None:
+    # Yüksekliği 160'tan küçük olduğu için varsayılan auto modda tek satır korunan
+    # fakat içinde 2 satır barındıran kısa/geniş bir görselde force_full_page=True kontrolü
+    short_page = Image.new("RGB", (440, 120), color=(246, 241, 229))
+    draw = ImageDraw.Draw(short_page)
+    _draw_pseudo_ottoman_line(draw, 40, 400, 22, height=18)
+    _draw_pseudo_ottoman_line(draw, 40, 400, 74, height=18)
+
+    res_auto = segment_page_v2(short_page)
+    assert res_auto.is_single_line is True, "Auto modda kısa görsel single-line dönmeliydi."
+
+    res_full = segment_page_v2(short_page, force_full_page=True)
+    assert res_full.is_single_line is False, "force_full_page=True iken single-line olmamalı."
+    assert len(res_full.boxes) == 2, f"Beklenen 2 satır, bulunan={len(res_full.boxes)}"
+    _assert_boxes_in_bounds(res_full.boxes, res_full.corrected_image.size)
+    print(f"[PASS] Senaryo D (force_full_page=True): {len(res_full.boxes)} satır ayrıldı")
+
+
 if __name__ == "__main__":
     test_real_single_line()
     test_synthetic_single_column_multiline()
     test_skewed_bordered_two_column_page()
+    test_force_full_page_override()
     print("\nTüm dilimleyici v2 testleri başarıyla geçti!")

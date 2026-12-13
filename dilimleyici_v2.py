@@ -33,10 +33,17 @@ class SlicerResult:
     is_single_line: bool
 
 
-def is_single_line_image(width: int, height: int, force_single_line: bool = False) -> bool:
+def is_single_line_image(
+    width: int,
+    height: int,
+    force_single_line: bool = False,
+    force_full_page: bool = False,
+) -> bool:
     """Tek satırlık veya düşük en-boy oranlı kırpılmış görselleri korur."""
     if force_single_line:
         return True
+    if force_full_page:
+        return False
     return height < 160 or (width / max(1, height)) > 3.2
 
 
@@ -321,7 +328,9 @@ def _segment_column_lines(
 
 
 def segment_page_v2(
-    pil_img: Image.Image, force_single_line: bool = False
+    pil_img: Image.Image,
+    force_single_line: bool = False,
+    force_full_page: bool = False,
 ) -> SlicerResult:
     """
     Belge görselini ön işlemeden (kenar temizleme + deskew) geçirir, çok sütunlu
@@ -330,7 +339,12 @@ def segment_page_v2(
     rgb_pil = pil_img.convert("RGB")
     w, h = rgb_pil.size
 
-    if is_single_line_image(w, h, force_single_line=force_single_line):
+    if is_single_line_image(
+        w,
+        h,
+        force_single_line=force_single_line,
+        force_full_page=force_full_page,
+    ):
         return SlicerResult(
             corrected_image=rgb_pil,
             annotated_image=rgb_pil.copy(),

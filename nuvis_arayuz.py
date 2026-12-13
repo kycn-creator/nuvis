@@ -53,6 +53,8 @@ from transformers import (
     VisionEncoderDecoderModel,
 )
 
+from dilimleyici_v2 import segment_page_v2
+
 BASE_DIR = Path(__file__).resolve().parent
 GOZ_MODEL_DIR = BASE_DIR / "Capa_Goz_TrOCR" / "final_model"
 BEYIN_ADAPTER_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
@@ -420,6 +422,7 @@ class OCRRequest(BaseModel):
     image_b64: str
     mode: str = "auto"  # "auto" | "single_line" | "full_page"
     ground_truth: str | None = None
+    slicer: str = "v2"  # "v2" (Çok Sütunlu / Otomatik Düzeltme) | "v1" (Klasik)
 
 
 class TranslateRequest(BaseModel):
@@ -436,27 +439,43 @@ def get_samples() -> JSONResponse:
 
 
 @app.post("/api/ocr")
-def api_ocr(req: OCRRequest) -> JSONResponse:
+def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
     t0 = time.time()
     pil_img = base64_to_pil(req.image_b64)
     w, h = pil_img.size
+    chosen_slicer = (slicer or req.slicer or "v2").strip().lower()
+    if chosen_slicer not in ("v1", "v2"):
+        chosen_slicer = "v2"
 
-    # Mod seçimi: Tek satır mı, çok satırlı tam sayfa mı?
-    if req.mode == "single_line" or (req.mode == "auto" and (h < 180 or (w / max(1, h)) > 3.2)):
-        boxes = [(0, 0, w, h)]
-        annotated_b64 = pil_to_base64(pil_img)
-        is_multiline = False
+    # Dilimleyici seçimi: v1 (Klasik) veya v2 (Çok Sütunlu / Otomatik Düzeltme)
+    if chosen_slicer == "v1":
+        if req.mode == "single_line" or (req.mode == "auto" and (h < 180 or (w / max(1, h)) > 3.2)):
+            boxes = [(0, 0, w, h)]
+            annotated_b64 = pil_to_base64(pil_img)
+            is_multiline = False
+        else:
+            boxes, annotated_pil = segment_lines_opencv(pil_img)
+            annotated_b64 = pil_to_base64(annotated_pil)
+            is_multiline = len(boxes) > 1
+        crops = [pil_img.crop(box) for box in boxes]
+        column_count = 1
+        skew_angle = 0.0
     else:
-        boxes, annotated_pil = segment_lines_opencv(pil_img)
-        annotated_b64 = pil_to_base64(annotated_pil)
+        res_v2 = segment_page_v2(
+            pil_img, force_single_line=(req.mode == "single_line")
+        )
+        boxes = res_v2.boxes
+        crops = res_v2.crops
+        annotated_b64 = pil_to_base64(res_v2.annotated_image)
         is_multiline = len(boxes) > 1
+        column_count = res_v2.column_count
+        skew_angle = res_v2.skew_angle
 
     lines_out: list[dict[str, Any]] = []
     full_ottoman_parts: list[str] = []
     full_modern_parts: list[str] = []
 
-    for idx, (x1, y1, x2, y2) in enumerate(boxes, start=1):
-        crop = pil_img.crop((x1, y1, x2, y2))
+    for idx, crop in enumerate(crops, start=1):
         ott_text = goz_read_line(crop)
         mod_text = beyin_translate(ott_text, is_word=False) if ott_text else ""
         full_ottoman_parts.append(ott_text)
@@ -477,6 +496,9 @@ def api_ocr(req: OCRRequest) -> JSONResponse:
     elapsed = round(time.time() - t0, 2)
     return JSONResponse(
         {
+            "slicer": chosen_slicer,
+            "column_count": column_count,
+            "skew_angle": skew_angle,
             "is_multiline": is_multiline,
             "line_count": len(boxes),
             "annotated_b64": annotated_b64,
@@ -1006,6 +1028,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="single_line">Tek Satır Belge</option>
             <option value="full_page">Çok Satırlı / Tam Sayfa Belge</option>
           </select>
+          <select id="slicerSelect" style="flex:1" title="Dilimleyici Sürümü">
+            <option value="v2" selected>Dilimleyici: v2 — Çok Sütunlu / Otomatik Düzeltme</option>
+            <option value="v1">Dilimleyici: v1 — Klasik</option>
+          </select>
           <button id="runOcrBtn" class="btn" onclick="runOCR()">Metni Oku ve Çevir</button>
         </div>
 
@@ -1489,12 +1515,14 @@ async function runOCR() {
 
   try {
     const mode = document.getElementById('ocrMode').value;
+    const slicer = document.getElementById('slicerSelect').value;
     const res = await fetch('/api/ocr', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
         image_b64: currentImageB64,
         mode: mode,
+        slicer: slicer,
         ground_truth: currentGroundTruth
       })
     });

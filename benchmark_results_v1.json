@@ -28,85 +28,166 @@
   "model": "Qwen/Qwen2.5-3B-Instruct",
   "adapter": "C:\\Users\\ensar\\Desktop\\ottoman\\Capa_Beyin_Qwen25_LoRA\\final_adapter",
   "val_file": "C:\\Users\\ensar\\Desktop\\ottoman\\beyin_val.jsonl",
-  "evaluated_count": 16,
-  "limit": 16,
+  "evaluated_count": 897,
+  "limit": null,
   "batch_size": 8,
-  "elapsed_sec": 31.54,
+  "elapsed_sec": 1600.67,
   "sacrebleu_version": "2.6.0",
   "metrics": {
-    "chrf_pp": 51.52,
-    "bleu": 17.97
+    "chrf_pp": 55.33,
+    "bleu": 29.83
   },
   "by_type": {
     "sentence": {
-      "count": 6,
-      "chrf_pp": 65.24,
-      "bleu": 32.96
+      "count": 399,
+      "chrf_pp": 71.2,
+      "bleu": 55.79
     },
     "dictionary": {
-      "count": 10,
-      "chrf_pp": 11.27,
-      "bleu": 3.89
+      "count": 498,
+      "chrf_pp": 15.21,
+      "bleu": 3.16
     }
   },
   "worst_10_examples": {
     "sentence": [
       {
-        "index": 5,
+        "index": 393,
         "type": "sentence",
-        "input": "Latin Osmanlıca Metin: bileceğine itminan hasıl eylesin.",
-        "reference": "bileceğine kanaat getirip emin olsun.",
-        "prediction": "bileceğine inandığını söyleyenlerin, bu konuda güvenilir olacağını söyleyenlerin",
-        "chrf_pp": 23.82,
-        "bleu": 4.77
+        "input": "Latin Osmanlıca Metin: Evsâf-ı âsitâne-i Topcıyân-",
+        "reference": "Topçular kışlasının vasıfları-",
+        "prediction": "Topçu ocağı evsafı",
+        "chrf_pp": 11.17,
+        "bleu": 0.0
       },
       {
-        "index": 15,
+        "index": 522,
         "type": "sentence",
-        "input": "Latin Osmanlıca Metin: olmuşdur. Gayet şecî‘ ü bahâdır kimse olmağla hîn-i arbedede başına teller ve atına",
-        "reference": "olmuştur. Gayet cesur ve yiğit bir kimse olmakla kavga esnasında başına teller ve atına",
-        "prediction": "olmuştur. Gayet seccidir ki kimse olmakla kendi başını aşağıda telleri ve atlarına",
-        "chrf_pp": 45.13,
-        "bleu": 12.98
+        "input": "Latin Osmanlıca Metin: tedarükatına teşebbüs olundu.",
+        "reference": "tedariklerine girişildi.",
+        "prediction": "tarzlarını takip etmeye başladı.",
+        "chrf_pp": 12.0,
+        "bleu": 10.68
       },
       {
-        "index": 9,
+        "index": 70,
         "type": "sentence",
-        "input": "Latin Osmanlıca Metin: cümle seyislerin silsileleri ana müntehidir ki Haccâc-ı Zâlim’in şehîd hançer gadrîdir.",
-        "reference": "tüm seyislerin silsileleri ona varır ki Haccac-ı Zalim'in şehit hançeri gazabıdır.",
-        "prediction": "tüm seyislerin silsileleri ana sonucu olur ki Hacivad Zalim'in şehit hançeri gidericidır.",
-        "chrf_pp": 62.49,
-        "bleu": 20.78
+        "input": "Latin Osmanlıca Metin: ü meftuniyet ediyordu.",
+        "reference": "tutkunluk ediyordu.",
+        "prediction": "ve güvenilir olmayıp korkuyorlardı.",
+        "chrf_pp": 14.08,
+        "bleu": 10.68
       },
       {
-        "index": 6,
+        "index": 87,
         "type": "sentence",
-        "input": "Latin Osmanlıca Metin: Evvelki gün size ziyarete geldiğimde takip edildiğimi söylememiştim. Avdetimde biri sarı bıyıklı",
-        "reference": "Evvelki gün size ziyarete geldiğimde takip edildiğimi söylememiştim. Dönüşümde biri sarı bıyıklı",
-        "prediction": "Önceki gün size ziyarete geldiğimde takip edildiğini söylememiştim. Geri döndüğümde biri sarı bıyıklı",
-        "chrf_pp": 77.18,
-        "bleu": 39.07
+        "input": "Latin Osmanlıca Metin: birer müphemiyet-i mahufe tenvir ettikçe dünya ile ahiret,",
+        "reference": "korkulu birer belirsizliği aydınlattıkça dünya ile ahiret,",
+        "prediction": "birer kusurun düzeltilmesiyle düzene,",
+        "chrf_pp": 15.16,
+        "bleu": 6.97
       },
       {
-        "index": 14,
+        "index": 295,
         "type": "sentence",
-        "input": "Latin Osmanlıca Metin: Rüstem'i Fotos'un karındaşından başka hiçbir",
-        "reference": "Rüstem'i, Fotos'un kardeşinden başka hiçbir",
-        "prediction": "Rüstem'i Fotos'un kardeşinden başka hiçbir",
-        "chrf_pp": 86.66,
-        "bleu": 57.89
+        "input": "Latin Osmanlıca Metin: zuhûrunu ihbâr ederler idi. [1]",
+        "reference": "meydana geleceğini haber verirler idi.",
+        "prediction": "zuhurunu bildirirlerdi. [1]",
+        "chrf_pp": 16.26,
+        "bleu": 8.12
       },
       {
-        "index": 11,
+        "index": 700,
         "type": "sentence",
-        "input": "Latin Osmanlıca Metin: oturduktan sonra şimdi birbirini daha derince tetkike",
-        "reference": "oturduktan sonra şimdi birbirini daha derince incelemeye",
-        "prediction": "oturduktan sonra şimdi birbirini daha derince incelemeye",
-        "chrf_pp": 100.0,
-        "bleu": 100.0
+        "input": "Latin Osmanlıca Metin: niyaz olunur.",
+        "reference": "niyaz olunur.",
+        "prediction": "niyetlenir.",
+        "chrf_pp": 16.67,
+        "bleu": 30.33
+      },
+      {
+        "index": 413,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: - Tasdik ederim..",
+        "reference": "- Onaylarım..",
+        "prediction": "- Tasdik ederim..",
+        "chrf_pp": 17.1,
+        "bleu": 23.64
+      },
+      {
+        "index": 831,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: şurû eyledik.",
+        "reference": "başladık.",
+        "prediction": "şurularda bulunduk.",
+        "chrf_pp": 17.57,
+        "bleu": 27.52
+      },
+      {
+        "index": 386,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: destbûs Resûl ile şerefyâb oldu. Cümle hukemâlara pîr ü pîşvâ olub",
+        "reference": "Resul'ün elini öperek şereflendi. Bütün bilgelerin piri ve önderi olup",
+        "prediction": "destbûs Resûl ile şerif yapıldı. Cümle bilginlere pîr ve pîşval olup",
+        "chrf_pp": 17.79,
+        "bleu": 4.46
+      },
+      {
+        "index": 31,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: memâliki kısmet veyâ tahdîd lâzım gelüp hudûd emri mükâleme",
+        "reference": "ülkeleri taksim veya sınırlandırmak gerekip sınır meselesi konuşma",
+        "prediction": "memalikini genişletmek veya kısıtlayıp sınıflar emri kalkıştırma",
+        "chrf_pp": 19.24,
+        "bleu": 5.69
       }
     ],
     "dictionary": [
+      {
+        "index": 456,
+        "type": "dictionary",
+        "input": "Osmanlıca Kelime/Tamlama: dânâ",
+        "reference": "bilgili, iyi bilen.",
+        "prediction": "1.damla. 2.koku.",
+        "chrf_pp": 4.11,
+        "bleu": 5.52
+      },
+      {
+        "index": 181,
+        "type": "dictionary",
+        "input": "Osmanlıca Kelime/Tamlama: ayş",
+        "reference": "yaşama, keyif alma, gününü gün etme.",
+        "prediction": "1.köle kadın. 2.köle kız.",
+        "chrf_pp": 4.49,
+        "bleu": 4.2
+      },
+      {
+        "index": 817,
+        "type": "dictionary",
+        "input": "Osmanlıca Kelime/Tamlama: mâzi",
+        "reference": "geçmiş, geçmiş zaman.",
+        "prediction": "1.köle. 2.kölece.",
+        "chrf_pp": 4.64,
+        "bleu": 5.52
+      },
+      {
+        "index": 287,
+        "type": "dictionary",
+        "input": "Osmanlıca Kelime/Tamlama: kânûn",
+        "reference": "1.ocak. 2.mangal. 3.Aralık ve Ocak ayları.",
+        "prediction": "kânnen, kanun.",
+        "chrf_pp": 4.7,
+        "bleu": 1.02
+      },
+      {
+        "index": 219,
+        "type": "dictionary",
+        "input": "Osmanlıca Kelime/Tamlama: pejmürde",
+        "reference": "1.solgun. 2.dağınık. 3.yırtık.",
+        "prediction": "peymüre, pımele.",
+        "chrf_pp": 4.7,
+        "bleu": 2.16
+      },
       {
         "index": 4,
         "type": "dictionary",
@@ -117,85 +198,40 @@
         "bleu": 5.52
       },
       {
-        "index": 2,
+        "index": 569,
         "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: iştihâ",
-        "reference": "iştah.",
-        "prediction": "1.korku. 2.korkunç.",
-        "chrf_pp": 6.74,
+        "input": "Osmanlıca Kelime/Tamlama: zerk",
+        "reference": "deri altına verme, şırınga etme.",
+        "prediction": "1.köle. 2.kölelik.",
+        "chrf_pp": 4.88,
         "bleu": 5.52
       },
       {
-        "index": 1,
+        "index": 479,
         "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: kenîse",
-        "reference": "kilise.",
-        "prediction": "kapanış, kapatma.",
-        "chrf_pp": 8.06,
-        "bleu": 15.97
+        "input": "Osmanlıca Kelime/Tamlama: derdiser",
+        "reference": "baş belası, baş ağrısı, sorun, problem.",
+        "prediction": "1.kötü sözler söyleyen. 2.kötü niyetli.",
+        "chrf_pp": 5.02,
+        "bleu": 3.75
       },
       {
-        "index": 8,
+        "index": 240,
         "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: hemm",
-        "reference": "kaygı.",
-        "prediction": "1.ki, da. 2.bunlar.",
-        "chrf_pp": 9.04,
+        "input": "Osmanlıca Kelime/Tamlama: sefih",
+        "reference": "zevk ve eğlence düşkünü.",
+        "prediction": "1.saf, temiz. 2.sefil.",
+        "chrf_pp": 5.42,
         "bleu": 4.2
       },
       {
-        "index": 0,
+        "index": 407,
         "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: temâyül",
-        "reference": "eğilim.",
-        "prediction": "1.düşünme, düşünceli olma. 2.kavrama.",
-        "chrf_pp": 10.38,
-        "bleu": 3.75
-      },
-      {
-        "index": 12,
-        "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: mühimmat",
-        "reference": "savaş malzemesi.",
-        "prediction": "1.gereksizler, gerekli olmayanlar. 2.öncelikler.",
-        "chrf_pp": 11.13,
-        "bleu": 3.75
-      },
-      {
-        "index": 7,
-        "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: hayâlen",
-        "reference": "hayali olarak.",
-        "prediction": "gönlü rahat, huzurlu.",
-        "chrf_pp": 11.74,
-        "bleu": 10.68
-      },
-      {
-        "index": 10,
-        "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: mahsûs",
-        "reference": "hissedilen, hissedilir.",
-        "prediction": "özellikle, özellikle.",
-        "chrf_pp": 12.68,
-        "bleu": 19.0
-      },
-      {
-        "index": 3,
-        "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: vâk ıa",
-        "reference": "1.olay. 2.gerçek.",
-        "prediction": "1.katılım. 2.birlik.",
-        "chrf_pp": 17.86,
-        "bleu": 27.05
-      },
-      {
-        "index": 13,
-        "type": "dictionary",
-        "input": "Osmanlıca Kelime/Tamlama: nâzende",
-        "reference": "nazlı.",
-        "prediction": "nazırlar, nazaranlar.",
-        "chrf_pp": 19.13,
-        "bleu": 15.97
+        "input": "Osmanlıca Kelime/Tamlama: mürûr",
+        "reference": "geçme, geçip gitme, geçiş.",
+        "prediction": "1.yok olma, kalmama. 2.kalıcı olmama.",
+        "chrf_pp": 5.48,
+        "bleu": 4.03
       }
     ]
   }

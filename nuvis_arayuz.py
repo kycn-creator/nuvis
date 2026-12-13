@@ -58,7 +58,9 @@ from dilimleyici_v2 import segment_page_v2
 BASE_DIR = Path(__file__).resolve().parent
 GOZ_MODEL_DIR = BASE_DIR / "Capa_Goz_TrOCR" / "final_model"
 BEYIN_ADAPTER_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
+BEYIN_GGUF_DEFAULT_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "nuvis_beyin_q4_k_m.gguf"
 BEYIN_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
+BEYIN_STOP_TOKENS: tuple[str, ...] = ("<|im_end|>", "<|endoftext|>")
 VAL_JSONL = BASE_DIR / "Goz_Egitim_Seti" / "goz_val.jsonl"
 DATA_DIR = BASE_DIR / "Goz_Egitim_Seti"
 DICT_PATH = BASE_DIR / "osmanlica_turkce_sozluk.json"
@@ -84,6 +86,8 @@ class EngineState:
     goz_model: Any = None
     beyin_tokenizer: Any = None
     beyin_model: Any = None
+    beyin_backend: BeyinBackend | None = None
+    beyin_backend_name: str = "unloaded"
     sozluk: dict[str, str] = {}
     samples: list[dict[str, Any]] = []
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
@@ -206,36 +210,220 @@ def goz_read_line(line_img: Image.Image) -> str:
     return text
 
 
-def beyin_translate(ottoman_text: str, is_word: bool = False) -> str:
-    """Latin harfli Osmanlıca cümleyi veya kelimeyi Beyin (Qwen2.5 QLoRA) modeliyle günümüz Türkçesine çevirir."""
-    assert state.beyin_tokenizer is not None and state.beyin_model is not None
-    clean_text = ottoman_text.strip()
-    if not clean_text:
-        return ""
+def resolve_gguf_path() -> Path:
+    """NUVIS_GGUF_PATH ortam değişkenini veya varsayılan GGUF model yolunu döndürür."""
+    env_val = os.environ.get("NUVIS_GGUF_PATH", "").strip()
+    if not env_val:
+        return BEYIN_GGUF_DEFAULT_PATH
+    candidate = Path(env_val)
+    return candidate if candidate.is_absolute() else (BASE_DIR / candidate)
 
+
+def _import_llama_cls() -> Any | None:
+    """llama-cpp-python kuruluysa Llama sınıfını döndürür, yoksa None verir."""
+    try:
+        from llama_cpp import Llama  # type: ignore
+
+        return Llama
+    except (ImportError, OSError):
+        return None
+
+
+def decide_beyin_backend(
+    gguf_path: Path | None = None,
+    llama_cls: Any | None = None,
+) -> tuple[str, Path, str]:
+    """GGUF dosyası ve llama_cpp varlığına göre kullanılacak Beyin backend'ini seçer."""
+    target_gguf = gguf_path if gguf_path is not None else resolve_gguf_path()
+    resolved_llama = llama_cls if llama_cls is not None else _import_llama_cls()
+    if target_gguf.is_file() and resolved_llama is not None:
+        return ("gguf", target_gguf, "GGUF dosyası ve llama_cpp mevcut")
+    if not target_gguf.is_file() and resolved_llama is None:
+        reason = f"GGUF dosyası bulunamadı ({target_gguf.name}) ve llama_cpp kurulu değil"
+    elif not target_gguf.is_file():
+        reason = f"GGUF dosyası bulunamadı ({target_gguf})"
+    else:
+        reason = "llama_cpp (llama-cpp-python) paketi kurulu değil"
+    return ("transformers", BEYIN_ADAPTER_DIR, reason)
+
+
+def build_beyin_messages(ottoman_text: str, is_word: bool = False) -> list[dict[str, str]]:
+    """Beyin çevirisi için ortak sistem ve kullanıcı mesajlarını hazırlar."""
+    clean_text = ottoman_text.strip()
     prefix = "Osmanlıca Kelime/Tamlama: " if is_word else "Latin Osmanlıca Metin: "
-    msgs = [
+    return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": f"{prefix}{clean_text}"},
     ]
-    prompt_str = str(
-        state.beyin_tokenizer.apply_chat_template(
-            msgs, tokenize=False, add_generation_prompt=True
+
+
+def format_qwen_chat_prompt(
+    ottoman_text: str,
+    is_word: bool = False,
+    tokenizer: Any | None = None,
+) -> str:
+    """GGUF ve Transformers backend'leri için birebir aynı Qwen2.5 ChatML istemini üretir."""
+    msgs = build_beyin_messages(ottoman_text, is_word=is_word)
+    if tokenizer is not None and hasattr(tokenizer, "apply_chat_template"):
+        return str(
+            tokenizer.apply_chat_template(
+                msgs, tokenize=False, add_generation_prompt=True
+            )
         )
+    return (
+        f"<|im_start|>system\n{msgs[0]['content']}<|im_end|>\n"
+        f"<|im_start|>user\n{msgs[1]['content']}<|im_end|>\n"
+        f"<|im_start|>assistant\n"
     )
-    inputs = state.beyin_tokenizer(prompt_str, return_tensors="pt").to(state.device)
-    with torch.no_grad():
-        gen_ids = state.beyin_model.generate(
-            **inputs,
-            max_new_tokens=128,
-            do_sample=False,
-            repetition_penalty=1.1,
-            pad_token_id=state.beyin_tokenizer.pad_token_id,
+
+
+def clean_beyin_output(raw_text: str) -> str:
+    """Model çıktısındaki durma tokenlarını ve kenar boşluklarını temizler."""
+    cleaned = raw_text
+    cut_pos = len(cleaned)
+    for stop_tok in BEYIN_STOP_TOKENS:
+        idx = cleaned.find(stop_tok)
+        if idx != -1 and idx < cut_pos:
+            cut_pos = idx
+    return cleaned[:cut_pos].strip()
+
+
+class BeyinBackend:
+    """Beyin (LLM) çıkarım motorları için soyut arayüz."""
+
+    name: str = "unknown"
+    description: str = ""
+
+    def translate(self, ottoman_text: str, is_word: bool = False) -> str:
+        raise NotImplementedError
+
+
+class GGUFBeyinBackend(BeyinBackend):
+    """llama-cpp-python üzerinden kuantalama destekli hızlı GGUF Beyin motoru."""
+
+    name = "GGUF"
+
+    def __init__(self, gguf_path: Path, has_cuda: bool, llama_cls: Any) -> None:
+        self.gguf_path = gguf_path
+        n_gpu_layers = -1 if has_cuda else 0
+        n_threads = max(1, min(8, os.cpu_count() or 4))
+        self.llm: Any = llama_cls(
+            model_path=str(gguf_path),
+            n_ctx=2048,
+            n_gpu_layers=n_gpu_layers,
+            n_threads=n_threads,
+            verbose=False,
         )
-    in_len = int(inputs["input_ids"].shape[1])
-    new_tokens = gen_ids[0][in_len:]
-    out = state.beyin_tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
-    return out
+        accel = "CUDA GPU" if has_cuda else f"CPU ({n_threads} thread)"
+        self.description = f"{gguf_path.name} ({accel})"
+
+    def translate(self, ottoman_text: str, is_word: bool = False) -> str:
+        clean_text = ottoman_text.strip()
+        if not clean_text:
+            return ""
+        prompt_str = format_qwen_chat_prompt(clean_text, is_word=is_word, tokenizer=None)
+        resp = self.llm(
+            prompt_str,
+            max_tokens=128,
+            temperature=0.0,
+            repeat_penalty=1.1,
+            stop=list(BEYIN_STOP_TOKENS),
+            echo=False,
+        )
+        raw_out = str(resp["choices"][0]["text"])
+        return clean_beyin_output(raw_out)
+
+
+class TransformersBeyinBackend(BeyinBackend):
+    """Mevcut Hugging Face Transformers + PEFT QLoRA Beyin motoru."""
+
+    name = "Transformers/PEFT"
+
+    def __init__(
+        self,
+        base_model_name: str,
+        adapter_dir: Path,
+        device: str,
+        has_cuda: bool,
+        compute_dtype: torch.dtype,
+    ) -> None:
+        self.device = device
+        self.tokenizer: Any = AutoTokenizer.from_pretrained(str(adapter_dir), use_fast=True)
+        if self.tokenizer.pad_token is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
+
+        base_llm: Any
+        if has_cuda:
+            bnb_config = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_use_double_quant=True,
+                bnb_4bit_compute_dtype=compute_dtype,
+            )
+            base_llm = AutoModelForCausalLM.from_pretrained(
+                base_model_name,
+                quantization_config=bnb_config,
+                device_map="auto",
+                dtype=compute_dtype,
+            )
+        else:
+            print(
+                "[Uyarı] NVIDIA CUDA GPU algılanmadı — CPU modunda yükleniyor (daha yavaş çalışabilir, ~8 GB RAM gerekir).",
+                flush=True,
+            )
+            base_llm = AutoModelForCausalLM.from_pretrained(
+                base_model_name,
+                device_map="cpu",
+                dtype=torch.float32,
+            )
+
+        beyin_model: Any = PeftModel.from_pretrained(base_llm, str(adapter_dir))
+        beyin_model.config.use_cache = True
+        beyin_model.eval()
+        self.model = beyin_model
+
+        eos_ids: list[int] = []
+        for stop_tok in BEYIN_STOP_TOKENS:
+            tid = self.tokenizer.convert_tokens_to_ids(stop_tok)
+            if isinstance(tid, int) and tid >= 0 and tid not in eos_ids:
+                eos_ids.append(tid)
+        if not eos_ids and isinstance(self.tokenizer.eos_token_id, int):
+            eos_ids.append(self.tokenizer.eos_token_id)
+        self.eos_token_ids: int | list[int] | None = (
+            eos_ids[0] if len(eos_ids) == 1 else (eos_ids or None)
+        )
+        mode_tag = "4-bit CUDA" if has_cuda else "CPU float32"
+        self.description = f"{adapter_dir.name} ({mode_tag})"
+
+    def translate(self, ottoman_text: str, is_word: bool = False) -> str:
+        clean_text = ottoman_text.strip()
+        if not clean_text:
+            return ""
+        prompt_str = format_qwen_chat_prompt(
+            clean_text, is_word=is_word, tokenizer=self.tokenizer
+        )
+        inputs = self.tokenizer(prompt_str, return_tensors="pt").to(self.device)
+        with torch.no_grad():
+            gen_ids = self.model.generate(
+                **inputs,
+                max_new_tokens=128,
+                do_sample=False,
+                repetition_penalty=1.1,
+                pad_token_id=self.tokenizer.pad_token_id,
+                eos_token_id=self.eos_token_ids,
+            )
+        in_len = int(inputs["input_ids"].shape[1])
+        new_tokens = gen_ids[0][in_len:]
+        raw_out = self.tokenizer.decode(new_tokens, skip_special_tokens=True)
+        return clean_beyin_output(raw_out)
+
+
+def beyin_translate(ottoman_text: str, is_word: bool = False) -> str:
+    """Latin harfli Osmanlıca cümleyi veya kelimeyi aktif Beyin backend'i ile günümüz Türkçesine çevirir."""
+    assert state.beyin_backend is not None
+    if not ottoman_text.strip():
+        return ""
+    return state.beyin_backend.translate(ottoman_text, is_word=is_word)
 
 
 def _download_and_extract_release(zip_name: str, check_file: Path, label: str) -> None:
@@ -305,11 +493,13 @@ def ensure_models_ready() -> None:
         GOZ_MODEL_DIR / "config.json",
         "Göz (TrOCR OCR Modeli)",
     )
-    _download_and_extract_release(
-        BEYIN_ZIP_NAME,
-        BEYIN_ADAPTER_DIR / "adapter_config.json",
-        "Beyin (Qwen2.5 QLoRA Adaptörü)",
-    )
+    backend_kind, _, _ = decide_beyin_backend()
+    if backend_kind != "gguf":
+        _download_and_extract_release(
+            BEYIN_ZIP_NAME,
+            BEYIN_ADAPTER_DIR / "adapter_config.json",
+            "Beyin (Qwen2.5 QLoRA Adaptörü)",
+        )
 
 
 def load_engines() -> None:
@@ -342,41 +532,58 @@ def load_engines() -> None:
         goz_model.generation_config.max_length = None
     state.goz_model = goz_model
 
-    # 2) BEYİN (Qwen2.5-3B + LoRA) Yükle
-    print(f"[2/3] Beyin (Qwen2.5 LoRA) Modeli yükleniyor: {BEYIN_ADAPTER_DIR}", flush=True)
-    beyin_tokenizer: Any = AutoTokenizer.from_pretrained(str(BEYIN_ADAPTER_DIR), use_fast=True)
-    if beyin_tokenizer.pad_token is None:
-        beyin_tokenizer.pad_token = beyin_tokenizer.eos_token
-    state.beyin_tokenizer = beyin_tokenizer
+    # 2) BEYİN (Hibrit: GGUF veya Transformers/PEFT) Yükle
+    backend_kind, target_path, reason = decide_beyin_backend()
+    backend: BeyinBackend | None = None
+    if backend_kind == "gguf":
+        llama_cls = _import_llama_cls()
+        if llama_cls is not None:
+            print(f"[2/3] Beyin (GGUF) Modeli yükleniyor: {target_path}", flush=True)
+            try:
+                backend = GGUFBeyinBackend(
+                    gguf_path=target_path,
+                    has_cuda=has_cuda,
+                    llama_cls=llama_cls,
+                )
+            except Exception as exc:
+                print(
+                    f"[Uyarı] GGUF yüklenemedi ({exc}) — Transformers/PEFT fallback moduna geçiliyor.",
+                    flush=True,
+                )
+                backend = None
 
-    base_llm: Any
-    if has_cuda:
-        bnb_config = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=dt,
+    if backend is None:
+        if backend_kind != "gguf":
+            print(
+                f"[2/3] Beyin GGUF atlandı ({reason}) -> Transformers/PEFT yükleniyor: {BEYIN_ADAPTER_DIR}",
+                flush=True,
+            )
+        else:
+            _download_and_extract_release(
+                BEYIN_ZIP_NAME,
+                BEYIN_ADAPTER_DIR / "adapter_config.json",
+                "Beyin (Qwen2.5 QLoRA Adaptörü)",
+            )
+        peft_backend = TransformersBeyinBackend(
+            base_model_name=BEYIN_BASE_MODEL,
+            adapter_dir=BEYIN_ADAPTER_DIR,
+            device=state.device,
+            has_cuda=has_cuda,
+            compute_dtype=dt,
         )
-        base_llm = AutoModelForCausalLM.from_pretrained(
-            BEYIN_BASE_MODEL,
-            quantization_config=bnb_config,
-            device_map="auto",
-            dtype=dt,
-        )
+        backend = peft_backend
+        state.beyin_tokenizer = peft_backend.tokenizer
+        state.beyin_model = peft_backend.model
     else:
-        print(
-            "[Uyarı] NVIDIA CUDA GPU algılanmadı — CPU modunda yükleniyor (daha yavaş çalışabilir, ~8 GB RAM gerekir).",
-            flush=True,
-        )
-        base_llm = AutoModelForCausalLM.from_pretrained(
-            BEYIN_BASE_MODEL,
-            device_map="cpu",
-            dtype=torch.float32,
-        )
-    beyin_model: Any = PeftModel.from_pretrained(base_llm, str(BEYIN_ADAPTER_DIR))
-    beyin_model.config.use_cache = True
-    beyin_model.eval()
-    state.beyin_model = beyin_model
+        state.beyin_tokenizer = None
+        state.beyin_model = None
+
+    state.beyin_backend = backend
+    state.beyin_backend_name = backend.name
+    print(
+        f"      Aktif Beyin Backend: {state.beyin_backend_name} ({backend.description})",
+        flush=True,
+    )
 
     # 3) Sözlük ve Test Örneklerini Yükle
     print("[3/3] Sözlük ve Test Galerisi hazırlanıyor...", flush=True)
@@ -416,9 +623,16 @@ def load_engines() -> None:
 
     vram_gb = torch.cuda.memory_allocated(0) / (1024**3) if torch.cuda.is_available() else 0.0
     if torch.cuda.is_available():
-        print(f"Nüvis v1.0.0 Hazır! Toplam GPU VRAM Kullanımı: {vram_gb:.2f} GB", flush=True)
+        print(
+            f"Nüvis v1.0.0 Hazır! Beyin Backend: {state.beyin_backend_name} | "
+            f"Toplam GPU VRAM Kullanımı: {vram_gb:.2f} GB",
+            flush=True,
+        )
     else:
-        print("Nüvis v1.0.0 Hazır! (CPU Modu)", flush=True)
+        print(
+            f"Nüvis v1.0.0 Hazır! (CPU Modu | Beyin Backend: {state.beyin_backend_name})",
+            flush=True,
+        )
     print("Tarayıcıdan açın -> http://localhost:8000", flush=True)
     print("=" * 72, flush=True)
 

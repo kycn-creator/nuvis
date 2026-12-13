@@ -18,8 +18,10 @@ build/
 # Model weights are distributed via GitHub Releases (v1.0.0) and auto-downloaded on first run
 Capa_Goz_TrOCR/
 Capa_Beyin_Qwen25_LoRA/
+merged_beyin_model/
 release_assets/
 *.zip
+*.gguf
 *.safetensors
 *.bin
 *.pt

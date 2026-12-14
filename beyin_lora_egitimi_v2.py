@@ -235,7 +235,13 @@ def main(argv: list[str] | None = None) -> None:
         len(train_rows), args.train_file.name, len(val_rows), args.val_file.name,
     )
 
-    tokenizer: Any = AutoTokenizer.from_pretrained(args.model, use_fast=True)
+    try:
+        tokenizer: Any = AutoTokenizer.from_pretrained(
+            args.model, use_fast=True, local_files_only=True
+        )
+        log.info("Tokenizer yerel önbellekten yüklendi: %s", args.model)
+    except Exception:
+        tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True, token=False)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -246,12 +252,23 @@ def main(argv: list[str] | None = None) -> None:
         bnb_4bit_compute_dtype=torch.bfloat16 if bf16_ok else torch.float16,
     )
 
-    model: Any = AutoModelForCausalLM.from_pretrained(
-        args.model,
-        quantization_config=bnb_config,
-        device_map="auto",
-        dtype=torch.bfloat16 if bf16_ok else torch.float16,
-    )
+    try:
+        model: Any = AutoModelForCausalLM.from_pretrained(
+            args.model,
+            quantization_config=bnb_config,
+            device_map="auto",
+            dtype=torch.bfloat16 if bf16_ok else torch.float16,
+            local_files_only=True,
+        )
+        log.info("Temel model yerel önbellekten yüklendi: %s", args.model)
+    except Exception:
+        model = AutoModelForCausalLM.from_pretrained(
+            args.model,
+            quantization_config=bnb_config,
+            device_map="auto",
+            dtype=torch.bfloat16 if bf16_ok else torch.float16,
+            token=False,
+        )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model)
 

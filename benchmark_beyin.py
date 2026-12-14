@@ -53,10 +53,27 @@ def parse_args() -> argparse.Namespace:
         description="Beyin (Qwen2.5 QLoRA) chrF++ ve BLEU değerlendirme betiği"
     )
     parser.add_argument("--train-file", type=Path, default=DEFAULT_TRAIN_FILE)
-    parser.add_argument("--val-file", type=Path, default=DEFAULT_VAL_FILE)
-    parser.add_argument("--adapter-dir", type=Path, default=DEFAULT_ADAPTER_DIR)
+    parser.add_argument(
+        "--val-file",
+        type=Path,
+        default=DEFAULT_VAL_FILE,
+        help="Değerlendirilecek JSONL doğrulama dosyası (varsayılan: beyin_val.jsonl)",
+    )
+    parser.add_argument(
+        "--adapter-dir",
+        type=Path,
+        default=DEFAULT_ADAPTER_DIR,
+        help="Değerlendirilecek LoRA adaptör klasörü (varsayılan: Capa_Beyin_Qwen25_LoRA/final_adapter)",
+    )
     parser.add_argument("--base-model", type=str, default=DEFAULT_BASE_MODEL)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument(
+        "--output",
+        "--output-json",
+        dest="output",
+        type=Path,
+        default=DEFAULT_OUTPUT,
+        help="Sonuçların kaydedileceği JSON dosyası (varsayılan: benchmark_results_v1.json)",
+    )
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument(
         "--limit",
@@ -70,7 +87,7 @@ def parse_args() -> argparse.Namespace:
 
 def classify_record(user_content: str) -> str:
     """Kullanıcı mesajı ön ekine göre kaydı sentence veya dictionary olarak sınıflar."""
-    return "sentence" if user_content.startswith("Latin Osmanlıca Metin:") else "dictionary"
+    return "sentence" if "Latin Osmanlıca Metin:" in user_content else "dictionary"
 
 
 def compute_dataset_distribution(path: Path) -> dict[str, Any]:
@@ -336,6 +353,7 @@ def main() -> None:
         },
     }
 
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

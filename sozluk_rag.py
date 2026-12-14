@@ -134,9 +134,108 @@ def generate_stem_candidates(norm_token: str, min_stem_len: int = 4) -> list[str
     return candidates
 
 
+_SPLIT_G_RE = re.compile(r"([A-Za-zÇĞİÖŞÜçğıöşüÂÎÛÊÔâîûêô]+)\s+(ğ[a-zçğıöşüâîûêô]*)")
+_SPLIT_S_RE = re.compile(r"([A-Za-zÇĞİÖŞÜçğıöşüÂÎÛÊÔâîûêô]+)\s+(ş[a-zçğıöşüâîûêô]*)")
+_SPLIT_I_RE = re.compile(r"([A-Za-zÇĞİÖŞÜçğıöşüÂÎÛÊÔâîûêô]+)\s+(ı[a-zçğıöşüâîûêô]*)")
+_SH_CONSONANT_RE = re.compile(r"^ş[bcçdfgğhjklmnprsştvyz]")
+
+_SH_SHORT_SUFFIXES = frozenset({"şı", "şi", "şa", "şe", "şın", "şin", "şım", "şim"})
+_PROTECTED_LEFT_BEFORE_SH = frozenset(
+    {
+        "ve", "bir", "bu", "şu", "o", "her", "hiç", "çok", "az", "en",
+        "ile", "için", "gibi", "daha", "kadar", "olan", "veya", "ya",
+        "da", "de", "ne", "ki", "hem", "ama", "fakat",
+    }
+)
+_REAL_I_START_WORDS = frozenset(
+    {
+        "ırmak", "ırmağı", "ırmağın", "ırmağa", "ırmaklar", "ırmakları",
+        "ışık", "ışığı", "ışığın", "ışığa", "ışıklı", "ışıklar", "ışıkları",
+        "ışılda", "ışıldar", "ışıldayan", "ışın", "ışını", "ışınlar",
+        "ılık", "ılıca", "ıslak", "ıslat", "ıslah", "ıslahat", "ıslık",
+        "ıssız", "ıstırap", "ıstılah", "ıspanak", "ısmarla", "ısrar", "ısrarlı",
+        "ızdırap", "ızgara", "ısı", "ısısı", "ısınma", "ısıtma",
+        "ırk", "ırkı", "ırkçı", "ırz", "ırzı", "ırak", "ıtır", "ıtri",
+        "ıskarta", "ıstakoz", "ılgın",
+    }
+)
+_SAFE_LEFT_BEFORE_I = frozenset(
+    {
+        "ve", "bir", "bu", "şu", "o", "çok", "az", "en", "her", "hiç",
+        "ile", "için", "gibi", "daha", "kadar", "olan", "veya", "ya",
+        "da", "de", "ne", "ki", "hem", "ama", "fakat",
+        "sıcak", "soğuk", "parlak", "tatlı", "acı", "güzel", "büyük", "küçük",
+        "uzun", "kısa", "ince", "kalın", "yeni", "eski", "kuru", "yaş",
+        "dar", "geniş", "derin", "yüksek", "alçak", "kötü", "iyi",
+        "güneş", "ay", "su", "hava", "ateş", "elektrik", "renkli", "hafif",
+        "beyaz", "sarı", "kırmızı", "yeşil", "mavi", "kara", "siyah",
+        "iki", "üç", "dört", "beş", "on", "yüz", "bin",
+        "iç", "dış", "üst", "alt", "ön", "arka", "sağ", "sol",
+        "tüm", "bütün", "bazı", "birkaç", "başka", "diğer", "aynı", "kendi",
+        "böyle", "şöyle", "öyle", "oldukça",
+    }
+)
+
+
+def repair_pdf_split_spaces(text: str) -> str:
+    """PDF kazımasından kalan bozuk ' ı', ' ş' ve ' ğ' boşluklarını gerçek kelimeleri koruyarak birleştirir."""
+    fixed = text
+    for _ in range(3):
+        prev = fixed
+        # Türkçe'de 'ğ' ile başlayan kelime olmadığı için ' ğ...' her zaman ek/kök bölünmesidir
+        fixed = _SPLIT_G_RE.sub(r"\1\2", fixed)
+
+        def _merge_sh(m: re.Match[str]) -> str:
+            left, right = m.group(1), m.group(2)
+            low_l = turkish_lower(left)
+            low_r = turkish_lower(right)
+            if (
+                low_r == "ş"
+                or _SH_CONSONANT_RE.match(low_r)
+                or len(left) == 1
+                or (low_r in _SH_SHORT_SUFFIXES and low_l not in _PROTECTED_LEFT_BEFORE_SH)
+            ):
+                return f"{left}{right}"
+            return m.group(0)
+
+        fixed = _SPLIT_S_RE.sub(_merge_sh, fixed)
+
+        def _merge_dotless_i(m: re.Match[str]) -> str:
+            left, right = m.group(1), m.group(2)
+            low_l = turkish_lower(left)
+            low_r = turkish_lower(right)
+            if low_r in _REAL_I_START_WORDS and low_l in _SAFE_LEFT_BEFORE_I:
+                return m.group(0)
+            return f"{left}{right}"
+
+        fixed = _SPLIT_I_RE.sub(_merge_dotless_i, fixed)
+        if fixed == prev:
+            break
+    return fixed
+
+
+def is_trivial_self_gloss(norm_key: str, cleaned_meaning: str) -> bool:
+    """Günümüz Türkçesiyle birebir veya tek harf farkla aynı kalan kendini tekrar eden maddeleri eler."""
+    if not norm_key or len(norm_key) < 3:
+        return False
+    words = [normalize_ottoman_token(w) for w in _TOKEN_SPLIT_RE.findall(cleaned_meaning)]
+    words = [w for w in words if w]
+    if not words:
+        return True
+    if len(words) == 1:
+        w0 = words[0]
+        if w0 == norm_key or (len(norm_key) >= 4 and fuzz.ratio(norm_key, w0) >= 80.0):
+            return True
+    if len(words) <= 2:
+        for w in words:
+            if w == norm_key or (len(norm_key) >= 5 and fuzz.ratio(norm_key, w) >= 88.0):
+                return True
+    return False
+
+
 def clean_meaning(meaning: str, max_len: int = 120) -> str:
-    """Sözlük anlamını tek satıra sadeleştirir ve gerekirse kelime sınırından kısaltır."""
-    collapsed = _WS_RE.sub(" ", str(meaning)).strip()
+    """Sözlük anlamını tek satıra sadeleştirir, PDF boşluk kırıklarını onarır ve gerekirse kısaltır."""
+    collapsed = repair_pdf_split_spaces(_WS_RE.sub(" ", str(meaning)).strip())
     if len(collapsed) <= max_len:
         return collapsed
     cut = collapsed[: max_len - 3].rsplit(" ", 1)[0].rstrip(" ,;.")
@@ -201,6 +300,8 @@ class OsmanlicaSozlukRAG:
             if len(parts) == 1:
                 norm_k = parts[0]
                 if len(norm_k) < 2 or norm_k in TURKISH_STOPWORDS:
+                    continue
+                if is_trivial_self_gloss(norm_k, cleaned_mean):
                     continue
                 if norm_k not in self.exact_index:
                     self.exact_index[norm_k] = (orig_key, cleaned_mean)

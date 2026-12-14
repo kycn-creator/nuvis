@@ -14,3 +14,4 @@ pydantic>=2.10.0
 huggingface-hub>=0.28.0,<2.0
 numpy>=1.26.0
 sacrebleu>=2.4.0
+rapidfuzz>=3.0.0

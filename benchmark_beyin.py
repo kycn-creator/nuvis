@@ -38,6 +38,11 @@ DEFAULT_VAL_FILE = BASE_DIR / "beyin_val.jsonl"
 DEFAULT_ADAPTER_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
 DEFAULT_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 DEFAULT_OUTPUT = BASE_DIR / "benchmark_results_v1.json"
+SENTENCE_PREFIX = "Latin Osmanlıca Metin:"
+V1_SYSTEM_PROMPT = (
+    "Sen Osmanlıca metinleri bağlamına uygun şekilde günümüz modern Türkçesine "
+    "çeviren uzman bir tarih ve dil asistanısın."
+)
 
 
 def configure_stdio() -> None:
@@ -82,12 +87,55 @@ def parse_args() -> argparse.Namespace:
         help="Değerlendirilecek örnek sayısı (belirtilmezse tümü)",
     )
     parser.add_argument("--max-new-tokens", type=int, default=128)
+    parser.add_argument(
+        "--strip-rag",
+        action="store_true",
+        help="Referans Sözlük bloğunu temizleyip yalnızca 'Latin Osmanlıca Metin: <metin>' ve v2 sistem promptunu korur.",
+    )
+    parser.add_argument(
+        "--v1-format",
+        action="store_true",
+        help="Referans Sözlük ve v2 ön eklerini soyarak hem system hem user mesajını v1 beyin_val.jsonl şablonuna çevirir.",
+    )
     return parser.parse_args()
 
 
 def classify_record(user_content: str) -> str:
     """Kullanıcı mesajı ön ekine göre kaydı sentence veya dictionary olarak sınıflar."""
-    return "sentence" if "Latin Osmanlıca Metin:" in user_content else "dictionary"
+    return "sentence" if SENTENCE_PREFIX in user_content else "dictionary"
+
+
+def extract_ottoman_sentence(user_content: str) -> str | None:
+    """Kullanıcı mesajındaki 'Latin Osmanlıca Metin:' sonrası ham Osmanlıca metni ayıklar."""
+    if SENTENCE_PREFIX not in user_content:
+        return None
+    return user_content.split(SENTENCE_PREFIX, 1)[1].strip()
+
+
+def transform_prompt_messages(
+    prompt_msgs: list[dict[str, Any]],
+    strip_rag: bool = False,
+    v1_format: bool = False,
+) -> list[dict[str, Any]]:
+    """Seçilen ablasyon bayrağına göre system ve user mesajlarını dönüştürür (--v1-format önceliklidir)."""
+    copied = [dict(m) for m in prompt_msgs]
+    if not strip_rag and not v1_format:
+        return copied
+    if len(copied) < 2:
+        return copied
+
+    raw_ott = extract_ottoman_sentence(str(copied[1].get("content", "")))
+    if raw_ott is None:
+        return copied
+
+    if v1_format:
+        return [
+            {"role": "system", "content": V1_SYSTEM_PROMPT},
+            {"role": "user", "content": f"{SENTENCE_PREFIX} {raw_ott}"},
+        ]
+
+    copied[1]["content"] = f"{SENTENCE_PREFIX} {raw_ott}"
+    return copied
 
 
 def compute_dataset_distribution(path: Path) -> dict[str, Any]:
@@ -227,6 +275,12 @@ def main() -> None:
     if not args.val_file.exists():
         raise FileNotFoundError(f"Doğrulama dosyası bulunamadı: {args.val_file}")
 
+    if args.strip_rag and args.v1_format:
+        print(
+            "[Uyarı] Hem --strip-rag hem --v1-format birlikte verildi; --v1-format öncelikli olarak uygulanacak.",
+            flush=True,
+        )
+
     dataset_distribution = {
         "train": compute_dataset_distribution(args.train_file),
         "val": compute_dataset_distribution(args.val_file),
@@ -251,13 +305,16 @@ def main() -> None:
         msgs = row.get("messages", [])
         if len(msgs) < 3:
             continue
-        user_content = str(msgs[1].get("content", "")).strip()
+        prompt_msgs = transform_prompt_messages(
+            msgs[:2], strip_rag=args.strip_rag, v1_format=args.v1_format
+        )
+        user_content = str(prompt_msgs[1].get("content", "")).strip()
         reference = str(msgs[2].get("content", "")).strip()
         valid_items.append(
             {
                 "index": idx,
                 "type": classify_record(user_content),
-                "prompt_msgs": msgs[:2],
+                "prompt_msgs": prompt_msgs,
                 "input": user_content,
                 "reference": reference,
             }
@@ -271,7 +328,8 @@ def main() -> None:
     print("-" * 72, flush=True)
     print(
         f"Beyin Değerlendirme Başlıyor | Örnek: {len(valid_items)} | "
-        f"Batch Size: {args.batch_size} | Adaptör: {args.adapter_dir}",
+        f"Batch Size: {args.batch_size} | Adaptör: {args.adapter_dir} | "
+        f"strip_rag={args.strip_rag} | v1_format={args.v1_format}",
         flush=True,
     )
     t0 = time.time()
@@ -343,6 +401,8 @@ def main() -> None:
         "evaluated_count": len(records),
         "limit": args.limit,
         "batch_size": args.batch_size,
+        "strip_rag": bool(args.strip_rag),
+        "v1_format": bool(args.v1_format),
         "elapsed_sec": elapsed_sec,
         "sacrebleu_version": sacrebleu.__version__,
         "metrics": overall_metrics,

@@ -54,10 +54,13 @@ from transformers import (
 )
 
 from dilimleyici_v2 import segment_page_v2
+from sozluk_rag import OsmanlicaSozlukRAG, build_user_prompt
 
 BASE_DIR = Path(__file__).resolve().parent
 GOZ_MODEL_DIR = BASE_DIR / "Capa_Goz_TrOCR" / "final_model"
-BEYIN_ADAPTER_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
+BEYIN_ADAPTER_V1_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
+BEYIN_ADAPTER_V2_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "final_adapter"
+BEYIN_ADAPTER_DIR = BEYIN_ADAPTER_V2_DIR
 BEYIN_GGUF_DEFAULT_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "nuvis_beyin_q4_k_m.gguf"
 BEYIN_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 BEYIN_STOP_TOKENS: tuple[str, ...] = ("<|im_end|>", "<|endoftext|>")
@@ -88,6 +91,8 @@ class EngineState:
     beyin_model: Any = None
     beyin_backend: BeyinBackend | None = None
     beyin_backend_name: str = "unloaded"
+    beyin_adapter_source: str = "unloaded"
+    sozluk_rag: OsmanlicaSozlukRAG | None = None
     sozluk: dict[str, str] = {}
     samples: list[dict[str, Any]] = []
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
@@ -210,6 +215,29 @@ def goz_read_line(line_img: Image.Image) -> str:
     return text
 
 
+def resolve_beyin_adapter_dir(
+    v2_dir: Path | None = None,
+    v1_dir: Path | None = None,
+) -> tuple[Path, str]:
+    """Beyin LoRA adaptör klasörünü seçer: NUVIS_BEYIN_ADAPTER_DIR > v2 > v1 fallback."""
+    env_val = os.environ.get("NUVIS_BEYIN_ADAPTER_DIR", "").strip()
+    if env_val:
+        candidate = Path(env_val)
+        resolved = candidate if candidate.is_absolute() else (BASE_DIR / candidate)
+        return resolved, "env:NUVIS_BEYIN_ADAPTER_DIR"
+
+    target_v2 = v2_dir if v2_dir is not None else BEYIN_ADAPTER_V2_DIR
+    target_v1 = v1_dir if v1_dir is not None else BEYIN_ADAPTER_V1_DIR
+    if (target_v2 / "adapter_config.json").is_file():
+        return target_v2, "v2"
+
+    print(
+        f"[Uyarı] Beyin v2 adaptörü bulunamadı ({target_v2}); v1 adaptörüne düşülüyor: {target_v1}",
+        flush=True,
+    )
+    return target_v1, "v1-fallback"
+
+
 def resolve_gguf_path() -> Path:
     """NUVIS_GGUF_PATH ortam değişkenini veya varsayılan GGUF model yolunu döndürür."""
     env_val = os.environ.get("NUVIS_GGUF_PATH", "").strip()
@@ -244,16 +272,31 @@ def decide_beyin_backend(
         reason = f"GGUF dosyası bulunamadı ({target_gguf})"
     else:
         reason = "llama_cpp (llama-cpp-python) paketi kurulu değil"
-    return ("transformers", BEYIN_ADAPTER_DIR, reason)
+    adapter_path, _ = resolve_beyin_adapter_dir()
+    return ("transformers", adapter_path, reason)
 
 
-def build_beyin_messages(ottoman_text: str, is_word: bool = False) -> list[dict[str, str]]:
-    """Beyin çevirisi için ortak sistem ve kullanıcı mesajlarını hazırlar."""
+def get_sozluk_rag() -> OsmanlicaSozlukRAG:
+    """OsmanlicaSozlukRAG örneğini tek seferde yükleyip önbellekten döndürür."""
+    if state.sozluk_rag is None:
+        state.sozluk_rag = OsmanlicaSozlukRAG(DICT_PATH)
+    return state.sozluk_rag
+
+
+def build_beyin_messages(
+    ottoman_text: str,
+    is_word: bool = False,
+    reference_block: str = "",
+) -> list[dict[str, str]]:
+    """Beyin v2 eğitim ve değerlendirme formatıyla birebir aynı sistem/kullanıcı mesajlarını üretir."""
     clean_text = ottoman_text.strip()
-    prefix = "Osmanlıca Kelime/Tamlama: " if is_word else "Latin Osmanlıca Metin: "
+    if is_word:
+        user_content = f"Osmanlıca Kelime/Tamlama: {clean_text}"
+    else:
+        user_content = build_user_prompt(clean_text, reference_block)
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"{prefix}{clean_text}"},
+        {"role": "user", "content": user_content},
     ]
 
 
@@ -261,9 +304,12 @@ def format_qwen_chat_prompt(
     ottoman_text: str,
     is_word: bool = False,
     tokenizer: Any | None = None,
+    reference_block: str = "",
 ) -> str:
     """GGUF ve Transformers backend'leri için birebir aynı Qwen2.5 ChatML istemini üretir."""
-    msgs = build_beyin_messages(ottoman_text, is_word=is_word)
+    msgs = build_beyin_messages(
+        ottoman_text, is_word=is_word, reference_block=reference_block
+    )
     if tokenizer is not None and hasattr(tokenizer, "apply_chat_template"):
         return str(
             tokenizer.apply_chat_template(
@@ -294,7 +340,12 @@ class BeyinBackend:
     name: str = "unknown"
     description: str = ""
 
-    def translate(self, ottoman_text: str, is_word: bool = False) -> str:
+    def translate(
+        self,
+        ottoman_text: str,
+        is_word: bool = False,
+        reference_block: str = "",
+    ) -> str:
         raise NotImplementedError
 
 
@@ -317,11 +368,21 @@ class GGUFBeyinBackend(BeyinBackend):
         accel = "CUDA GPU" if has_cuda else f"CPU ({n_threads} thread)"
         self.description = f"{gguf_path.name} ({accel})"
 
-    def translate(self, ottoman_text: str, is_word: bool = False) -> str:
+    def translate(
+        self,
+        ottoman_text: str,
+        is_word: bool = False,
+        reference_block: str = "",
+    ) -> str:
         clean_text = ottoman_text.strip()
         if not clean_text:
             return ""
-        prompt_str = format_qwen_chat_prompt(clean_text, is_word=is_word, tokenizer=None)
+        prompt_str = format_qwen_chat_prompt(
+            clean_text,
+            is_word=is_word,
+            tokenizer=None,
+            reference_block=reference_block,
+        )
         resp = self.llm(
             prompt_str,
             max_tokens=128,
@@ -360,22 +421,41 @@ class TransformersBeyinBackend(BeyinBackend):
                 bnb_4bit_use_double_quant=True,
                 bnb_4bit_compute_dtype=compute_dtype,
             )
-            base_llm = AutoModelForCausalLM.from_pretrained(
-                base_model_name,
-                quantization_config=bnb_config,
-                device_map="auto",
-                dtype=compute_dtype,
-            )
+            try:
+                base_llm = AutoModelForCausalLM.from_pretrained(
+                    base_model_name,
+                    quantization_config=bnb_config,
+                    device_map="auto",
+                    dtype=compute_dtype,
+                    local_files_only=True,
+                )
+            except Exception:
+                base_llm = AutoModelForCausalLM.from_pretrained(
+                    base_model_name,
+                    quantization_config=bnb_config,
+                    device_map="auto",
+                    dtype=compute_dtype,
+                    token=False,
+                )
         else:
             print(
-                "[Uyarı] NVIDIA CUDA GPU algılanmadı — CPU modunda yükleniyor (daha yavaş çalışabilir, ~8 GB RAM gerekir).",
+                "[Uyarı] NVIDIA CUDA GPU algılanmadı — CPU modunda yükleniyor (daha yavaş çalışabilir, ~12 GB RAM gerekir).",
                 flush=True,
             )
-            base_llm = AutoModelForCausalLM.from_pretrained(
-                base_model_name,
-                device_map="cpu",
-                dtype=torch.float32,
-            )
+            try:
+                base_llm = AutoModelForCausalLM.from_pretrained(
+                    base_model_name,
+                    device_map="cpu",
+                    dtype=torch.float32,
+                    local_files_only=True,
+                )
+            except Exception:
+                base_llm = AutoModelForCausalLM.from_pretrained(
+                    base_model_name,
+                    device_map="cpu",
+                    dtype=torch.float32,
+                    token=False,
+                )
 
         beyin_model: Any = PeftModel.from_pretrained(base_llm, str(adapter_dir))
         beyin_model.config.use_cache = True
@@ -393,14 +473,23 @@ class TransformersBeyinBackend(BeyinBackend):
             eos_ids[0] if len(eos_ids) == 1 else (eos_ids or None)
         )
         mode_tag = "4-bit CUDA" if has_cuda else "CPU float32"
-        self.description = f"{adapter_dir.name} ({mode_tag})"
+        ver_tag = adapter_dir.parent.name
+        self.description = f"{ver_tag}/{adapter_dir.name} ({mode_tag})"
 
-    def translate(self, ottoman_text: str, is_word: bool = False) -> str:
+    def translate(
+        self,
+        ottoman_text: str,
+        is_word: bool = False,
+        reference_block: str = "",
+    ) -> str:
         clean_text = ottoman_text.strip()
         if not clean_text:
             return ""
         prompt_str = format_qwen_chat_prompt(
-            clean_text, is_word=is_word, tokenizer=self.tokenizer
+            clean_text,
+            is_word=is_word,
+            tokenizer=self.tokenizer,
+            reference_block=reference_block,
         )
         inputs = self.tokenizer(prompt_str, return_tensors="pt").to(self.device)
         with torch.no_grad():
@@ -418,12 +507,45 @@ class TransformersBeyinBackend(BeyinBackend):
         return clean_beyin_output(raw_out)
 
 
+def beyin_translate_with_rag(
+    ottoman_text: str,
+    is_word: bool = False,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Osmanlıca metni RAG sözlük ipuçlarıyla zenginleştirip aktif Beyin backend'i ile çevirir."""
+    assert state.beyin_backend is not None
+    clean_text = ottoman_text.strip()
+    if not clean_text:
+        return "", []
+
+    rag_hints: list[dict[str, Any]] = []
+    reference_block = ""
+    if not is_word and DICT_PATH.is_file():
+        rag = get_sozluk_rag()
+        hits = rag.retrieve(clean_text)
+        if hits:
+            reference_block = rag.format_entries(hits)
+            rag_hints = [
+                {
+                    "word": h["word"],
+                    "meaning": h["meaning"],
+                    "match_type": h["match_type"],
+                    "score": h["score"],
+                }
+                for h in hits
+            ]
+
+    modern = state.beyin_backend.translate(
+        clean_text,
+        is_word=is_word,
+        reference_block=reference_block,
+    )
+    return modern, rag_hints
+
+
 def beyin_translate(ottoman_text: str, is_word: bool = False) -> str:
     """Latin harfli Osmanlıca cümleyi veya kelimeyi aktif Beyin backend'i ile günümüz Türkçesine çevirir."""
-    assert state.beyin_backend is not None
-    if not ottoman_text.strip():
-        return ""
-    return state.beyin_backend.translate(ottoman_text, is_word=is_word)
+    modern, _ = beyin_translate_with_rag(ottoman_text, is_word=is_word)
+    return modern
 
 
 def _download_and_extract_release(zip_name: str, check_file: Path, label: str) -> None:
@@ -494,10 +616,12 @@ def ensure_models_ready() -> None:
         "Göz (TrOCR OCR Modeli)",
     )
     backend_kind, _, _ = decide_beyin_backend()
-    if backend_kind != "gguf":
+    has_custom_env = bool(os.environ.get("NUVIS_BEYIN_ADAPTER_DIR", "").strip())
+    has_v2 = (BEYIN_ADAPTER_V2_DIR / "adapter_config.json").is_file()
+    if backend_kind != "gguf" and not has_custom_env and not has_v2:
         _download_and_extract_release(
             BEYIN_ZIP_NAME,
-            BEYIN_ADAPTER_DIR / "adapter_config.json",
+            BEYIN_ADAPTER_V1_DIR / "adapter_config.json",
             "Beyin (Qwen2.5 QLoRA Adaptörü)",
         )
 
@@ -535,6 +659,7 @@ def load_engines() -> None:
     # 2) BEYİN (Hibrit: GGUF veya Transformers/PEFT) Yükle
     backend_kind, target_path, reason = decide_beyin_backend()
     backend: BeyinBackend | None = None
+    adapter_source = "gguf"
     if backend_kind == "gguf":
         llama_cls = _import_llama_cls()
         if llama_cls is not None:
@@ -553,20 +678,23 @@ def load_engines() -> None:
                 backend = None
 
     if backend is None:
+        chosen_adapter_dir, adapter_source = resolve_beyin_adapter_dir()
         if backend_kind != "gguf":
             print(
-                f"[2/3] Beyin GGUF atlandı ({reason}) -> Transformers/PEFT yükleniyor: {BEYIN_ADAPTER_DIR}",
+                f"[2/3] Beyin GGUF atlandı ({reason}) -> Transformers/PEFT ({adapter_source}) yükleniyor: {chosen_adapter_dir}",
                 flush=True,
             )
-        else:
+        if not (chosen_adapter_dir / "adapter_config.json").is_file():
             _download_and_extract_release(
                 BEYIN_ZIP_NAME,
-                BEYIN_ADAPTER_DIR / "adapter_config.json",
+                BEYIN_ADAPTER_V1_DIR / "adapter_config.json",
                 "Beyin (Qwen2.5 QLoRA Adaptörü)",
             )
+            chosen_adapter_dir = BEYIN_ADAPTER_V1_DIR
+            adapter_source = "v1-downloaded"
         peft_backend = TransformersBeyinBackend(
             base_model_name=BEYIN_BASE_MODEL,
-            adapter_dir=BEYIN_ADAPTER_DIR,
+            adapter_dir=chosen_adapter_dir,
             device=state.device,
             has_cuda=has_cuda,
             compute_dtype=dt,
@@ -580,24 +708,21 @@ def load_engines() -> None:
 
     state.beyin_backend = backend
     state.beyin_backend_name = backend.name
+    state.beyin_adapter_source = adapter_source
     print(
         f"      Aktif Beyin Backend: {state.beyin_backend_name} ({backend.description})",
         flush=True,
     )
 
-    # 3) Sözlük ve Test Örneklerini Yükle
-    print("[3/3] Sözlük ve Test Galerisi hazırlanıyor...", flush=True)
+    # 3) Sözlük (RAG) ve Test Örneklerini Yükle
+    print("[3/3] Sözlük (OsmanlicaSozlukRAG) ve Test Galerisi hazırlanıyor...", flush=True)
     if DICT_PATH.exists():
-        raw_dict = json.loads(DICT_PATH.read_text(encoding="utf-8"))
-        if isinstance(raw_dict, dict):
-            state.sozluk = {str(k).strip(): str(v).strip() for k, v in raw_dict.items()}
-        elif isinstance(raw_dict, list):
-            for item in raw_dict:
-                if isinstance(item, dict):
-                    k = item.get("kelime") or item.get("word") or item.get("osmanlica")
-                    v = item.get("anlam") or item.get("meaning") or item.get("turkce")
-                    if k and v:
-                        state.sozluk[str(k).strip()] = str(v).strip()
+        rag = get_sozluk_rag()
+        state.sozluk = {orig_k: meaning for orig_k, _norm_k, meaning in rag.full_entries}
+        print(
+            f"      Sözlük RAG hazır: tam={len(rag.full_entries)} | RAG indeks={len(rag.exact_index)} tekil + {len(rag.multi_index)} tamlama",
+            flush=True,
+        )
 
     if VAL_JSONL.exists():
         val_rows = [
@@ -654,7 +779,10 @@ class DictRequest(BaseModel):
 
 @app.get("/api/samples")
 def get_samples() -> JSONResponse:
-    return JSONResponse({"samples": state.samples, "dict_size": len(state.sozluk)})
+    dict_size = len(state.sozluk)
+    if not dict_size and DICT_PATH.is_file():
+        dict_size = len(get_sozluk_rag().full_entries)
+    return JSONResponse({"samples": state.samples, "dict_size": dict_size})
 
 
 @app.post("/api/ocr")
@@ -695,18 +823,28 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
     lines_out: list[dict[str, Any]] = []
     full_ottoman_parts: list[str] = []
     full_modern_parts: list[str] = []
+    seen_hint_words: set[str] = set()
+    page_rag_hints: list[dict[str, Any]] = []
 
     for idx, crop in enumerate(crops, start=1):
         ott_text = goz_read_line(crop)
-        mod_text = beyin_translate(ott_text, is_word=False) if ott_text else ""
+        if ott_text:
+            mod_text, line_hints = beyin_translate_with_rag(ott_text, is_word=False)
+        else:
+            mod_text, line_hints = "", []
         full_ottoman_parts.append(ott_text)
         full_modern_parts.append(mod_text)
+        for h in line_hints:
+            if h["word"] not in seen_hint_words:
+                seen_hint_words.add(h["word"])
+                page_rag_hints.append(h)
 
         line_info: dict[str, Any] = {
             "index": idx,
             "crop_b64": pil_to_base64(crop),
             "ottoman": ott_text,
             "modern": mod_text,
+            "rag_hints": line_hints,
         }
         if req.ground_truth and len(boxes) == 1:
             cer = jiwer.cer(req.ground_truth, ott_text)
@@ -726,6 +864,7 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
             "full_ottoman": "\n".join(full_ottoman_parts),
             "full_modern": "\n".join(full_modern_parts),
             "lines": lines_out,
+            "rag_hints": page_rag_hints,
             "elapsed_sec": elapsed,
         }
     )
@@ -735,11 +874,21 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
 def api_translate(req: TranslateRequest) -> JSONResponse:
     t0 = time.time()
     raw_lines = [ln.strip() for ln in req.text.splitlines() if ln.strip()]
-    translated_lines = [beyin_translate(ln, is_word=False) for ln in raw_lines]
+    translated_lines: list[str] = []
+    seen_hint_words: set[str] = set()
+    all_hints: list[dict[str, Any]] = []
+    for ln in raw_lines:
+        mod_ln, ln_hints = beyin_translate_with_rag(ln, is_word=False)
+        translated_lines.append(mod_ln)
+        for h in ln_hints:
+            if h["word"] not in seen_hint_words:
+                seen_hint_words.add(h["word"])
+                all_hints.append(h)
     return JSONResponse(
         {
             "ottoman": req.text,
             "modern": "\n".join(translated_lines),
+            "rag_hints": all_hints,
             "elapsed_sec": round(time.time() - t0, 2),
         }
     )
@@ -749,24 +898,25 @@ def api_translate(req: TranslateRequest) -> JSONResponse:
 def api_dictionary(req: DictRequest) -> JSONResponse:
     t0 = time.time()
     q = req.query.strip()
-    q_low = q.lower()
+    rag = get_sozluk_rag()
+    res = rag.search_dictionary(q, limit=8)
+    message = None
+    if not res["found"] and q:
+        message = f"'{q}' kelimesi Osmanlıca sözlükte bulunamadı."
+    elif not q:
+        message = "Lütfen aramak istediğiniz kelimeyi girin."
 
-    exact_match = state.sozluk.get(q) or state.sozluk.get(q_low)
-    partial_matches: list[dict[str, str]] = []
-    for k, v in state.sozluk.items():
-        if q_low in k.lower() or q_low in v.lower():
-            partial_matches.append({"word": k, "meaning": v})
-            if len(partial_matches) >= 12:
-                break
-
-    ai_meaning = beyin_translate(q, is_word=True)
     return JSONResponse(
         {
             "query": q,
-            "exact_match": exact_match,
-            "ai_meaning": ai_meaning,
-            "matches": partial_matches,
-            "elapsed_sec": round(time.time() - t0, 2),
+            "found": res["found"],
+            "exact_match": res["exact_match"],
+            "matched_word": res["matched_word"],
+            "match_type": res["match_type"],
+            "message": message,
+            "matches": res["matches"],
+            "suggestions": res["suggestions"],
+            "elapsed_sec": round(time.time() - t0, 4),
         }
     )
 
@@ -1803,6 +1953,22 @@ async function runTranslate() {
   }
 }
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function selectDictSuggestion(word) {
+  const input = document.getElementById('dictInput');
+  if (!input) return;
+  input.value = word;
+  runDict();
+}
+
 async function runDict() {
   const q = document.getElementById('dictInput').value.trim();
   if (!q) return;
@@ -1814,26 +1980,40 @@ async function runDict() {
     body: JSON.stringify({query: q})
   });
   const data = await res.json();
-  let html = `
-    <div class="result-block">
-      <div class="result-label label-beyin"><span>Yapay Zekâ Anlamlandırması</span><span>${data.elapsed_sec} sn</span></div>
-      <div class="result-text">${data.ai_meaning}</div>
-    </div>
-  `;
-  if (data.exact_match) {
+  let html = '';
+
+  if (data.found && data.exact_match) {
+    const titleWord = data.matched_word || data.query;
     html += `
       <div class="result-block">
-        <div class="result-label label-gt"><span>Sözlük Anlamı (${data.query})</span></div>
-        <div class="result-text">${data.exact_match}</div>
+        <div class="result-label label-gt"><span>Sözlük Tanımı (${escapeHtml(titleWord)})</span><span>${data.elapsed_sec} sn</span></div>
+        <div class="result-text">${escapeHtml(data.exact_match)}</div>
+      </div>
+    `;
+  } else {
+    const msg = data.message || `'${data.query}' kelimesi Osmanlıca sözlükte bulunamadı.`;
+    html += `
+      <div class="result-block">
+        <div class="result-label label-beyin"><span>Sözlükte Bulunamadı</span><span>${data.elapsed_sec} sn</span></div>
+        <div class="result-text" style="color:var(--muted)">${escapeHtml(msg)}</div>
       </div>
     `;
   }
+
   if (data.matches && data.matches.length) {
-    html += `<div class="result-block"><div class="result-label label-goz"><span>İlgili Sözlük Kelimeleri</span></div>`;
+    html += `<div class="result-block"><div class="result-label label-goz"><span>İlgili Sözlük Maddeleri</span></div>`;
     data.matches.forEach(m => {
-      html += `<div style="padding:6px 0;border-bottom:1px solid var(--border)"><strong>${m.word}:</strong> ${m.meaning}</div>`;
+      html += `<div style="padding:6px 0;border-bottom:1px solid var(--border)"><strong>${escapeHtml(m.word)}:</strong> ${escapeHtml(m.meaning)}</div>`;
     });
     html += `</div>`;
+  }
+
+  if (!data.found && data.suggestions && data.suggestions.length) {
+    html += `<div class="result-block"><div class="result-label label-beyin"><span>Yakın Öneriler</span></div><div class="sample-list">`;
+    data.suggestions.forEach(s => {
+      html += `<button class="sample-chip" data-word="${escapeHtml(s.word)}" onclick="selectDictSuggestion(this.dataset.word)"><strong>${escapeHtml(s.word)}</strong></button>`;
+    });
+    html += `</div></div>`;
   }
   box.innerHTML = html;
 }

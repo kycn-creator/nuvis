@@ -108,6 +108,37 @@ TURKISH_STOPWORDS: frozenset[str] = frozenset(
     norm for w in _RAW_STOPWORDS if (norm := normalize_ottoman_token(w))
 )
 
+# Çeviri RAG bağlamına girdiğinde modeli gereksiz eşanlamlı sadeleştirmeye iten,
+# günümüz Türkçesinde zaten doğrudan yaşayan kelimeler (kolayca genişletilebilir).
+# NOT: Bu küme YALNIZCA RAG çeviri ipuçlarında uygulanır; doğrudan sözlük aramasını etkilemez.
+_RAW_RAG_SKIP_MODERN_WORDS = {
+    # Benchmark hata analizinden tespit edilenler
+    "manevi", "manevî", "hücre", "mahsus", "mahsûs",
+    "tımarhane", "timarhane", "tasdik", "tasdîk",
+    "nihayet", "resul", "âlem", "alem", "zâlim", "zalim",
+    # Günümüz Türkçesinde yaygın kullanılan diğer ortak kelimeler
+    "vatan", "millet", "hukuk", "şeref", "devlet", "hayat", "kalem",
+    "haber", "asker", "hakikat", "adalet", "memleket", "mesele", "sebep",
+    "netice", "kuvvet", "kanun", "hareket", "resmi", "milli", "siyasi",
+    "tarih", "tarihi", "sanat", "şüphe", "şahit", "şehit", "meclis",
+    "memur", "merkez", "merhamet", "mesafe", "meslek", "meşhur", "meşgul",
+    "mevcut", "mevsim", "meydan", "müdür", "mühendis", "mühim", "mükemmel",
+    "müşteri", "rahat", "rica", "ruh", "rüya", "sabır", "sahip", "sahne",
+    "sakin", "samimi", "sayfa", "selam", "sene", "serbest", "seviye",
+    "seyahat", "sıfat", "sohbet", "sürat", "tabiat", "tabii", "tahmin",
+    "takip", "talep", "tamir", "tarif", "tatil", "tavır", "tavsiye",
+    "tayin", "tebessüm", "tebrik", "tedavi", "tehdit", "tehlike", "teklif",
+    "telaş", "temas", "temin", "temsil", "tercih", "tercüme", "tereddüt",
+    "tesadüf", "teselli", "tesir", "teslim", "tespit", "teşekkür", "teşhis",
+    "teşvik", "ticaret", "tuhaf", "ufuk", "ümit", "vakit", "vasıta",
+    "vicdan", "vücut", "yemin", "zafer", "zahmet", "zarar", "zayıf",
+    "zemin", "zengin", "zevk", "zihin", "zulüm",
+}
+
+RAG_SKIP_MODERN_WORDS: frozenset[str] = frozenset(
+    norm for w in _RAW_RAG_SKIP_MODERN_WORDS if (norm := normalize_ottoman_token(w))
+)
+
 
 def generate_stem_candidates(norm_token: str, min_stem_len: int = 4) -> list[str]:
     """Tam kelime + en fazla 2 adımlı temel ek soyma adaylarını döndürür."""
@@ -264,6 +295,12 @@ class OsmanlicaSozlukRAG:
         self.fuzzy_keys_by_len: dict[int, list[str]] = {}
         self._fuzzy_cache: dict[str, tuple[str, float] | None] = {}
 
+        # Doğrudan sözlük araması için filtresiz tam indeksler (RAG_SKIP_MODERN_WORDS etkilemez)
+        self.full_entries: list[tuple[str, str, str]] = []
+        self.full_exact_lower: dict[str, tuple[str, str]] = {}
+        self.full_norm_index: dict[str, tuple[str, str]] = {}
+        self.full_norm_keys: list[str] = []
+
         self._load_dictionary()
 
     def _load_dictionary(self) -> None:
@@ -297,9 +334,19 @@ class OsmanlicaSozlukRAG:
             if not parts:
                 continue
 
+            full_norm_k = " ".join(parts)
+            self.full_entries.append((orig_key, full_norm_k, cleaned_mean))
+            low_orig = turkish_lower(orig_key)
+            if low_orig not in self.full_exact_lower:
+                self.full_exact_lower[low_orig] = (orig_key, cleaned_mean)
+            if full_norm_k not in self.full_norm_index:
+                self.full_norm_index[full_norm_k] = (orig_key, cleaned_mean)
+
             if len(parts) == 1:
                 norm_k = parts[0]
                 if len(norm_k) < 2 or norm_k in TURKISH_STOPWORDS:
+                    continue
+                if norm_k in RAG_SKIP_MODERN_WORDS:
                     continue
                 if is_trivial_self_gloss(norm_k, cleaned_mean):
                     continue
@@ -311,6 +358,7 @@ class OsmanlicaSozlukRAG:
                 if phrase_key not in self.multi_index:
                     self.multi_index[phrase_key] = (orig_key, cleaned_mean)
 
+        self.full_norm_keys = list(self.full_norm_index.keys())
         for key in self.exact_index:
             if len(key) >= self.min_word_len:
                 self.fuzzy_keys_by_len.setdefault(len(key), []).append(key)
@@ -364,8 +412,8 @@ class OsmanlicaSozlukRAG:
         self._fuzzy_cache[candidate] = res
         return res
 
-    def lookup(self, text: str, max_entries: int | None = None) -> list[dict[str, Any]]:
-        """Metindeki Osmanlıca kelimeler için en alakalı sözlük maddelerini döndürür."""
+    def retrieve(self, text: str, max_entries: int | None = None) -> list[dict[str, Any]]:
+        """Çeviri RAG bağlamı için modern kelimeleri dışlayarak en alakalı Osmanlıca maddeleri getirir."""
         clean_text = (text or "").strip()
         if not clean_text:
             return []
@@ -400,13 +448,13 @@ class OsmanlicaSozlukRAG:
 
         # 2) Tek kelimede önce tam/ek-soyulmuş eşleşme, yoksa bulanık eşleşme
         for tok in tokens:
-            if len(tok) < 3 or tok in TURKISH_STOPWORDS:
+            if len(tok) < 3 or tok in TURKISH_STOPWORDS or tok in RAG_SKIP_MODERN_WORDS:
                 continue
 
             stems = generate_stem_candidates(tok, min_stem_len=self.min_word_len)
             exact_hit: str | None = None
             for cand in stems:
-                if cand in TURKISH_STOPWORDS:
+                if cand in TURKISH_STOPWORDS or cand in RAG_SKIP_MODERN_WORDS:
                     continue
                 if cand in self.exact_index:
                     exact_hit = cand
@@ -433,11 +481,16 @@ class OsmanlicaSozlukRAG:
             fuzzy_min = max(self.min_word_len, 5)
             for idx_cand, cand in enumerate(stems):
                 min_req = fuzzy_min if idx_cand == 0 else max(fuzzy_min, 6)
-                if len(cand) < min_req or cand in TURKISH_STOPWORDS:
+                if (
+                    len(cand) < min_req
+                    or cand in TURKISH_STOPWORDS
+                    or cand in RAG_SKIP_MODERN_WORDS
+                ):
                     continue
                 hit = self._fuzzy_match(cand)
-                if hit is not None and (best_fuzzy is None or hit[1] > best_fuzzy[1]):
-                    best_fuzzy = hit
+                if hit is not None and hit[0] not in RAG_SKIP_MODERN_WORDS:
+                    if best_fuzzy is None or hit[1] > best_fuzzy[1]:
+                        best_fuzzy = hit
 
             if best_fuzzy is not None:
                 matched_key, score = best_fuzzy
@@ -466,15 +519,139 @@ class OsmanlicaSozlukRAG:
         )
         return ranked[:cap]
 
-    def format_reference_block(self, text: str, max_entries: int | None = None) -> str:
-        """Eşleşen maddeleri standart 'Referans Sözlük:' bloğu olarak döndürür; eşleşme yoksa '' verir."""
-        hits = self.lookup(text, max_entries=max_entries)
+    @staticmethod
+    def format_entries(hits: list[dict[str, Any]]) -> str:
+        """Önceden çıkarılmış RAG kayıtlarını 'Referans Sözlük:' bloğuna biçimlendirir."""
         if not hits:
             return ""
         lines = ["Referans Sözlük:"]
         for item in hits:
             lines.append(f"- {item['word']}: {item['meaning']}")
         return "\n".join(lines)
+
+    def format_reference_block(self, text: str, max_entries: int | None = None) -> str:
+        """Eşleşen maddeleri standart 'Referans Sözlük:' bloğu olarak döndürür; eşleşme yoksa '' verir."""
+        return self.format_entries(self.retrieve(text, max_entries=max_entries))
+
+    format_rag_context = format_reference_block
+
+    def lookup(self, word: str) -> dict[str, Any] | None:
+        """
+        Doğrudan deterministik sözlük araması (RAG_SKIP_MODERN_WORDS filtresinden ETKİLENMEZ).
+        Arama sırası: (1) tam eşleşme, (2) şapka/diyakritik normalize, (3) Türkçe ek soyma / gövde.
+        """
+        clean_q = (word or "").strip()
+        if not clean_q:
+            return None
+
+        low_q = turkish_lower(clean_q)
+        if low_q in self.full_exact_lower:
+            orig_k, meaning = self.full_exact_lower[low_q]
+            return {"word": orig_k, "meaning": meaning, "match_type": "exact"}
+
+        parts = [
+            normalize_ottoman_token(tok)
+            for tok in _TOKEN_SPLIT_RE.findall(clean_q.replace("-", " "))
+        ]
+        parts = [p for p in parts if p]
+        if not parts:
+            return None
+
+        norm_q = " ".join(parts)
+        if norm_q in self.full_norm_index:
+            orig_k, meaning = self.full_norm_index[norm_q]
+            return {"word": orig_k, "meaning": meaning, "match_type": "normalized"}
+
+        if len(parts) == 1:
+            for cand in generate_stem_candidates(parts[0], min_stem_len=3)[1:]:
+                if cand in self.full_norm_index:
+                    orig_k, meaning = self.full_norm_index[cand]
+                    return {"word": orig_k, "meaning": meaning, "match_type": "stem"}
+
+        return None
+
+    def search_dictionary(self, query: str, limit: int = 5) -> dict[str, Any]:
+        """
+        Arayüzün sözlük sekmesi için deterministik, LLM'siz sözlük araması.
+        Sıra: (1) tam, (2) diyakritik normalize, (3) ek soyma/gövde, (4) yakın önek/alt-dize + öneriler.
+        """
+        clean_q = (query or "").strip()
+        cap = max(1, int(limit))
+        if not clean_q:
+            return {
+                "query": clean_q,
+                "found": False,
+                "exact_match": None,
+                "matched_word": None,
+                "match_type": None,
+                "matches": [],
+                "suggestions": [],
+            }
+
+        primary = self.lookup(clean_q)
+        primary_word = primary["word"] if primary else None
+
+        norm_parts = [
+            normalize_ottoman_token(tok)
+            for tok in _TOKEN_SPLIT_RE.findall(clean_q.replace("-", " "))
+        ]
+        norm_q = " ".join(p for p in norm_parts if p)
+        low_q = turkish_lower(clean_q)
+
+        prefix_matches: list[dict[str, str]] = []
+        key_sub_matches: list[dict[str, str]] = []
+        meaning_sub_matches: list[dict[str, str]] = []
+        seen_words: set[str] = {primary_word} if primary_word else set()
+
+        for orig_k, norm_k, meaning in self.full_entries:
+            if orig_k in seen_words:
+                continue
+            low_k = turkish_lower(orig_k)
+            low_m = turkish_lower(meaning)
+            if (norm_q and norm_k.startswith(norm_q)) or low_k.startswith(low_q):
+                prefix_matches.append({"word": orig_k, "meaning": meaning})
+                seen_words.add(orig_k)
+            elif (norm_q and norm_q in norm_k) or low_q in low_k:
+                key_sub_matches.append({"word": orig_k, "meaning": meaning})
+                seen_words.add(orig_k)
+            elif len(low_q) >= 3 and low_q in low_m and len(meaning_sub_matches) < cap:
+                meaning_sub_matches.append({"word": orig_k, "meaning": meaning})
+                seen_words.add(orig_k)
+
+        related = (prefix_matches + key_sub_matches + meaning_sub_matches)[:cap]
+
+        suggestions: list[dict[str, str]] = []
+        if primary is None:
+            sug_seen: set[str] = set()
+            for item in (prefix_matches + key_sub_matches)[:cap]:
+                if item["word"] not in sug_seen:
+                    suggestions.append(item)
+                    sug_seen.add(item["word"])
+            if len(suggestions) < cap and norm_q and len(norm_q) >= 3:
+                fuzzy_hits = process.extract(
+                    norm_q,
+                    self.full_norm_keys,
+                    scorer=fuzz.ratio,
+                    score_cutoff=70,
+                    limit=cap * 2,
+                )
+                for matched_norm, _score, _idx in fuzzy_hits:
+                    orig_k, meaning = self.full_norm_index[str(matched_norm)]
+                    if orig_k not in sug_seen:
+                        suggestions.append({"word": orig_k, "meaning": meaning})
+                        sug_seen.add(orig_k)
+                        if len(suggestions) >= cap:
+                            break
+
+        return {
+            "query": clean_q,
+            "found": primary is not None,
+            "exact_match": primary["meaning"] if primary else None,
+            "matched_word": primary_word,
+            "match_type": primary["match_type"] if primary else None,
+            "matches": related,
+            "suggestions": suggestions[:cap],
+        }
 
 
 def build_user_prompt(ottoman_text: str, reference_block: str = "") -> str:

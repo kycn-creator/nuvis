@@ -1,0 +1,142 @@
+{
+  "dataset_distribution": {
+    "train": {
+      "file": "beyin_train.jsonl",
+      "total": 17066,
+      "sentence": {
+        "count": 7599,
+        "pct": 44.53
+      },
+      "dictionary": {
+        "count": 9467,
+        "pct": 55.47
+      }
+    },
+    "val": {
+      "file": "beyin_val_v2_noisy.jsonl",
+      "total": 399,
+      "sentence": {
+        "count": 399,
+        "pct": 100.0
+      },
+      "dictionary": {
+        "count": 0,
+        "pct": 0.0
+      }
+    }
+  },
+  "model": "Qwen/Qwen2.5-3B-Instruct",
+  "adapter": "Capa_Beyin_Qwen25_LoRA_v2\\final_adapter",
+  "val_file": "beyin_val_v2_noisy.jsonl",
+  "evaluated_count": 399,
+  "limit": null,
+  "batch_size": 8,
+  "elapsed_sec": 1059.83,
+  "sacrebleu_version": "2.6.0",
+  "metrics": {
+    "chrf_pp": 51.35,
+    "bleu": 25.98
+  },
+  "by_type": {
+    "sentence": {
+      "count": 399,
+      "chrf_pp": 51.35,
+      "bleu": 25.98
+    }
+  },
+  "worst_10_examples": {
+    "sentence": [
+      {
+        "index": 370,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: surû eyledik.",
+        "reference": "başladık.",
+        "prediction": "sürer ettim.",
+        "chrf_pp": 7.02,
+        "bleu": 27.52
+      },
+      {
+        "index": 315,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- efkâr: fikirler, dü şünceler.\n\nLatin Osmanlıca Metin: efkar-ı umuiyeyi bicakkın teşviş etmiştir.",
+        "reference": "kamuoyunu haklı olarak karıştırmıştır.",
+        "prediction": "umumi düşüncelerini bilgilerin tesviyesi etmiştir.",
+        "chrf_pp": 8.82,
+        "bleu": 8.12
+      },
+      {
+        "index": 63,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- âlem: dünya; evren.\n\nLatin Osmanlıca Metin: heyet-i citimâîyyeye dhulunü, kermei-iber-ügzîdesinin âlem-i",
+        "reference": "toplumsal hayata girişini, seçkin kızının dünya",
+        "prediction": "uygulanabilir bir heyete dökülmesi, kemerini yüce gölgesinin âlemin",
+        "chrf_pp": 11.88,
+        "bleu": 4.77
+      },
+      {
+        "index": 331,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- âcizleri: bendeniz, ben.\n- dâhî: deha sahibi.\n\nLatin Osmanlıca Metin: dahi acizleriyle hem-efkârolduğunz:",
+        "reference": "benimle aynı fikirde olduğunuz:",
+        "prediction": "dahi acizleriyle en yakın zamanda:",
+        "chrf_pp": 12.56,
+        "bleu": 8.12
+      },
+      {
+        "index": 385,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: iyi suyundan bır maşrpa su getir..” diyebğırdmdı..",
+        "reference": "iyi suyundan bir maşrapa su getir..” diye bağırdımdı..",
+        "prediction": "iç suyunun bir kısmını kullanıp...",
+        "chrf_pp": 14.67,
+        "bleu": 8.36
+      },
+      {
+        "index": 123,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: hişsetti.",
+        "reference": "hissetti.",
+        "prediction": "hiçten çıktı.",
+        "chrf_pp": 14.96,
+        "bleu": 27.52
+      },
+      {
+        "index": 20,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- bahs: 1.konu. 2.tartışma.\n\nLatin Osmanlıca Metin: bahs madedyi aynet habırlatmak istreim:",
+        "reference": "bahis konusu maddeyi aynen hatırlatmak isterim:",
+        "prediction": "konuşmadan daha iyi davranılabileceklerdir:",
+        "chrf_pp": 15.58,
+        "bleu": 7.16
+      },
+      {
+        "index": 187,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- girân: 1.ağır. 2.pahalı. 3.kokuşmuş. 4.katı.\n\nLatin Osmanlıca Metin: manastıırtda Rüsem hilf-giranı",
+        "reference": "manastırında Rüstem'in hilafına hareket eden",
+        "prediction": "Manastır'da Rum hilegirisi",
+        "chrf_pp": 15.87,
+        "bleu": 0.0
+      },
+      {
+        "index": 197,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- tasdîk: onay, doğrulama.\n\nLatin Osmanlıca Metin: - Tadik ederım..",
+        "reference": "- Onaylarım..",
+        "prediction": "- Tasdik ederim..",
+        "chrf_pp": 17.1,
+        "bleu": 23.64
+      },
+      {
+        "index": 39,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: - Şidmi bunun adıı nekoyacağız? Valideninıs",
+        "reference": "- Şimdi bunun adını ne koyacağız? Annesinin",
+        "prediction": "- Sizin buna ne ad veririz? Babanızın ismi",
+        "chrf_pp": 17.37,
+        "bleu": 6.27
+      }
+    ],
+    "dictionary": []
+  }
+}

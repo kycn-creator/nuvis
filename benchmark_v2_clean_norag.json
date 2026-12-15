@@ -1,0 +1,144 @@
+{
+  "dataset_distribution": {
+    "train": {
+      "file": "beyin_train.jsonl",
+      "total": 17066,
+      "sentence": {
+        "count": 7599,
+        "pct": 44.53
+      },
+      "dictionary": {
+        "count": 9467,
+        "pct": 55.47
+      }
+    },
+    "val": {
+      "file": "beyin_val_v2_clean.jsonl",
+      "total": 399,
+      "sentence": {
+        "count": 399,
+        "pct": 100.0
+      },
+      "dictionary": {
+        "count": 0,
+        "pct": 0.0
+      }
+    }
+  },
+  "model": "Qwen/Qwen2.5-3B-Instruct",
+  "adapter": "Capa_Beyin_Qwen25_LoRA_v2\\final_adapter",
+  "val_file": "beyin_val_v2_clean.jsonl",
+  "evaluated_count": 399,
+  "limit": null,
+  "batch_size": 8,
+  "strip_rag": true,
+  "v1_format": false,
+  "elapsed_sec": 524.84,
+  "sacrebleu_version": "2.6.0",
+  "metrics": {
+    "chrf_pp": 68.15,
+    "bleu": 50.92
+  },
+  "by_type": {
+    "sentence": {
+      "count": 399,
+      "chrf_pp": 68.15,
+      "bleu": 50.92
+    }
+  },
+  "worst_10_examples": {
+    "sentence": [
+      {
+        "index": 32,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: ü meftuniyet ediyordu.",
+        "reference": "tutkunluk ediyordu.",
+        "prediction": "ve yetenekliydi.",
+        "chrf_pp": 12.17,
+        "bleu": 27.52
+      },
+      {
+        "index": 362,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: mütezayit bir ateşe uğrarsa buna da dil uzatanlar öyle",
+        "reference": "giderek artan bir ateşe uğrarsa buna da dil uzatanlar öyle",
+        "prediction": "düşündüğüne uymasından başka hiçbir şey düşünmeyenler öyle",
+        "chrf_pp": 14.65,
+        "bleu": 4.28
+      },
+      {
+        "index": 189,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: Evsâf-ı âsitâne-i Topcıyân-",
+        "reference": "Topçular kışlasının vasıfları-",
+        "prediction": "Topçu yazarların özelliklerini",
+        "chrf_pp": 16.18,
+        "bleu": 0.0
+      },
+      {
+        "index": 299,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: sefk-i dimâdan elbette mudara hayırlıdır",
+        "reference": "kan dökülmesinden elbette idare-i kelâm ve alttan almak hayırlıdır",
+        "prediction": "yüzeyi aydınlatmaya elbette yardımcı olur, hayırdir",
+        "chrf_pp": 16.83,
+        "bleu": 4.94
+      },
+      {
+        "index": 197,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: - Tasdik ederim..",
+        "reference": "- Onaylarım..",
+        "prediction": "- Tasdik ederim..",
+        "chrf_pp": 17.1,
+        "bleu": 23.64
+      },
+      {
+        "index": 350,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: manevi..",
+        "reference": "manevî..",
+        "prediction": "inanımla..",
+        "chrf_pp": 17.11,
+        "bleu": 55.03
+      },
+      {
+        "index": 370,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: şurû eyledik.",
+        "reference": "başladık.",
+        "prediction": "şurada bulunduk.",
+        "chrf_pp": 18.21,
+        "bleu": 27.52
+      },
+      {
+        "index": 132,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: Beyan-ı hisse hangi uzvumu tevkil edeceğimi şaşırdım.",
+        "reference": "Duyguların ifadesi için hangi uzvumu görevlendireceğimi şaşırdım.",
+        "prediction": "Hisse beyan etme, hangi yöne yöneleceğini şaşırttı.",
+        "chrf_pp": 18.78,
+        "bleu": 5.67
+      },
+      {
+        "index": 243,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: tedarükatına teşebbüs olundu.",
+        "reference": "tedariklerine girişildi.",
+        "prediction": "kararlar alınmasına öncelik verildi.",
+        "chrf_pp": 19.26,
+        "bleu": 10.68
+      },
+      {
+        "index": 167,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: doğru vukua gelmiş idi. Hamko'nun Haniçe",
+        "reference": "doğru meydana gelmiş idi. Hamko'nun Haniçe",
+        "prediction": "doğru vuku bulmuştu. Hanım'ın Hanıçe",
+        "chrf_pp": 19.33,
+        "bleu": 8.17
+      }
+    ],
+    "dictionary": []
+  }
+}

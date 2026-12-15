@@ -1,0 +1,142 @@
+{
+  "dataset_distribution": {
+    "train": {
+      "file": "beyin_train.jsonl",
+      "total": 17066,
+      "sentence": {
+        "count": 7599,
+        "pct": 44.53
+      },
+      "dictionary": {
+        "count": 9467,
+        "pct": 55.47
+      }
+    },
+    "val": {
+      "file": "beyin_val_v2_clean.jsonl",
+      "total": 399,
+      "sentence": {
+        "count": 399,
+        "pct": 100.0
+      },
+      "dictionary": {
+        "count": 0,
+        "pct": 0.0
+      }
+    }
+  },
+  "model": "Qwen/Qwen2.5-3B-Instruct",
+  "adapter": "Capa_Beyin_Qwen25_LoRA_v2\\final_adapter",
+  "val_file": "beyin_val_v2_clean.jsonl",
+  "evaluated_count": 399,
+  "limit": null,
+  "batch_size": 8,
+  "elapsed_sec": 1033.68,
+  "sacrebleu_version": "2.6.0",
+  "metrics": {
+    "chrf_pp": 70.44,
+    "bleu": 52.94
+  },
+  "by_type": {
+    "sentence": {
+      "count": 399,
+      "chrf_pp": 70.44,
+      "bleu": 52.94
+    }
+  },
+  "worst_10_examples": {
+    "sentence": [
+      {
+        "index": 315,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- efkâr: fikirler, dü şünceler.\n\nLatin Osmanlıca Metin: efkâr-ı umumîyeyi bihakkın teşviş etmiştir.",
+        "reference": "kamuoyunu haklı olarak karıştırmıştır.",
+        "prediction": "genel fikirlere hakkın teşviki etmiştir.",
+        "chrf_pp": 11.74,
+        "bleu": 8.12
+      },
+      {
+        "index": 197,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- tasdîk: onay, doğrulama.\n\nLatin Osmanlıca Metin: - Tasdik ederim..",
+        "reference": "- Onaylarım..",
+        "prediction": "- Tasdik ederim..",
+        "chrf_pp": 17.1,
+        "bleu": 23.64
+      },
+      {
+        "index": 350,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- manevî: 1.anlam ile ilgili. 2.ruh ile ilgili.\n\nLatin Osmanlıca Metin: manevi..",
+        "reference": "manevî..",
+        "prediction": "ruhî..",
+        "chrf_pp": 17.27,
+        "bleu": 55.03
+      },
+      {
+        "index": 370,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: şurû eyledik.",
+        "reference": "başladık.",
+        "prediction": "şurada bulunduk.",
+        "chrf_pp": 18.21,
+        "bleu": 27.52
+      },
+      {
+        "index": 167,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- vukûât: 1.olaylar. 2.polisiye olaylar.\n\nLatin Osmanlıca Metin: doğru vukua gelmiş idi. Hamko'nun Haniçe",
+        "reference": "doğru meydana gelmiş idi. Hamko'nun Haniçe",
+        "prediction": "doğru vuku bulmuştu. Hanım'ın Hanıçe",
+        "chrf_pp": 19.33,
+        "bleu": 8.17
+      },
+      {
+        "index": 181,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- sâlis: üçüncü.\n- beyân: açıklama, ifade etme, dile getirme.\n- düvel: devletler.\n- ahkâm: hükümler.\n- fasl: 1.mevsim. 2.bölüm. 3.çözümleme.\n\nLatin Osmanlıca Metin: fasl-ı sâlis der-beyân-ı ihtiyâcıʼd-düvel fî beyân-ı ahkâm-ı devletihim",
+        "reference": "Üçüncü bölüm: Devletlerin kendi hükümlerini açıklama konusundaki ihtiyaçlarının beyanı",
+        "prediction": "üçüncü mevsim der ihtiyarı dillerde açıkça devlet hükümleri hakkında",
+        "chrf_pp": 23.96,
+        "bleu": 0.0
+      },
+      {
+        "index": 299,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: sefk-i dimâdan elbette mudara hayırlıdır",
+        "reference": "kan dökülmesinden elbette idare-i kelâm ve alttan almak hayırlıdır",
+        "prediction": "dumanı aşan karanlıkta elbette aydınlatma hayırlıdır",
+        "chrf_pp": 26.04,
+        "bleu": 5.85
+      },
+      {
+        "index": 184,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- destbûs: el öpen.\n- resul: 1.elçi. 2.peygamber.\n- cümle: 1.bütün, tüm. 2.tümce.\n- pîşva: önder, lider.\n- pîr: 1.yaşlı. 2.tarikat kurucusu.\n\nLatin Osmanlıca Metin: destbûs Resûl ile şerefyâb oldu. Cümle hukemâlara pîr ü pîşvâ olub",
+        "reference": "Resul'ün elini öperek şereflendi. Bütün bilgelerin piri ve önderi olup",
+        "prediction": "elbette Resul ile şerefliydi. Cümle hakimlerden önder ve önderlik eden olup",
+        "chrf_pp": 26.45,
+        "bleu": 4.46
+      },
+      {
+        "index": 125,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- nihayet: son.\n- âteşîn: 1.ateşli. 2.hararetli.\n\nLatin Osmanlıca Metin: ateşin bir hayt-ı şuaı içinde, nihayetsiz bir sürat,",
+        "reference": "ateşli bir ışık demeti içinde, nihayetsiz bir sürat,",
+        "prediction": "ateşin bir koku içinde, sonsuz bir hızla,",
+        "chrf_pp": 26.67,
+        "bleu": 10.73
+      },
+      {
+        "index": 58,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- mahsus: 1.özgü, ayrılmış. 2.bilerek.\n- hücre: 1.odacık. 2.hücre, canlı organizmaların en küçük yapıtaşı.\n- zabt: 1.tutma. 2.ele geçirme. 3.kavrama.\n- tîmârhâne: akıl hastanesi.\n\nLatin Osmanlıca Metin: bırakmaz. Tımarhanenin azılılara mahsus bir hücre-i zabtında",
+        "reference": "bırakmaz. Tımarhanenin azılılara mahsus bir zapt hücresinde",
+        "prediction": "bırakmaz. Aklinın ağırlıklı yerlerinde özel bir tutucu hücrende",
+        "chrf_pp": 27.85,
+        "bleu": 10.55
+      }
+    ],
+    "dictionary": []
+  }
+}

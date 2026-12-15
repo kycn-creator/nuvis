@@ -1,0 +1,144 @@
+{
+  "dataset_distribution": {
+    "train": {
+      "file": "beyin_train.jsonl",
+      "total": 17066,
+      "sentence": {
+        "count": 7599,
+        "pct": 44.53
+      },
+      "dictionary": {
+        "count": 9467,
+        "pct": 55.47
+      }
+    },
+    "val": {
+      "file": "beyin_val_v2_noisy.jsonl",
+      "total": 399,
+      "sentence": {
+        "count": 399,
+        "pct": 100.0
+      },
+      "dictionary": {
+        "count": 0,
+        "pct": 0.0
+      }
+    }
+  },
+  "model": "Qwen/Qwen2.5-3B-Instruct",
+  "adapter": "Capa_Beyin_Qwen25_LoRA\\final_adapter",
+  "val_file": "beyin_val_v2_noisy.jsonl",
+  "evaluated_count": 399,
+  "limit": null,
+  "batch_size": 8,
+  "strip_rag": false,
+  "v1_format": true,
+  "elapsed_sec": 176.66,
+  "sacrebleu_version": "2.6.0",
+  "metrics": {
+    "chrf_pp": 45.56,
+    "bleu": 20.09
+  },
+  "by_type": {
+    "sentence": {
+      "count": 399,
+      "chrf_pp": 45.56,
+      "bleu": 20.09
+    }
+  },
+  "worst_10_examples": {
+    "sentence": [
+      {
+        "index": 100,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: butün caytınıfeda edecekti.",
+        "reference": "bütün hayatını feda edecekti.",
+        "prediction": "hepsini bozacağından şüphelendiği gibi olaylar",
+        "chrf_pp": 8.61,
+        "bleu": 0.0
+      },
+      {
+        "index": 301,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: “Viknor Hugö”da esrd eledğiinid efkar-ı eebiyeyi hakkıyla",
+        "reference": "\"Victor Hugo\"da öne sürdüğünüz edebî düşünceleri tam anlamıyla",
+        "prediction": "“Viknor Hugö”’de yazdığı gibi bilinciyle",
+        "chrf_pp": 9.65,
+        "bleu": 0.0
+      },
+      {
+        "index": 139,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: zuûhrunu ihbar ederlez ıdi. [1]",
+        "reference": "meydana geleceğini haber verirler idi.",
+        "prediction": "zuhurunu bildirirdi. [1]",
+        "chrf_pp": 10.19,
+        "bleu": 8.12
+      },
+      {
+        "index": 299,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: sefk-ıdimâdan elnette mudara hayırlidir",
+        "reference": "kan dökülmesinden elbette idare-i kelâm ve alttan almak hayırlıdır",
+        "prediction": "korkunç bir şeyden elnetinde iyiliklidir",
+        "chrf_pp": 10.88,
+        "bleu": 0.0
+      },
+      {
+        "index": 63,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: heyet-i citimâîyyeye dhulunü, kermei-iber-ügzîdesinin âlem-i",
+        "reference": "toplumsal hayata girişini, seçkin kızının dünya",
+        "prediction": "görevli heyete dün gece, kırk yedi günde birlikte olanlar ile",
+        "chrf_pp": 11.33,
+        "bleu": 3.75
+      },
+      {
+        "index": 311,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: mürurunuzumenetmeyeceler aam sizdaci",
+        "reference": "Geçişinizi engellemeyecekler ama siz dahi",
+        "prediction": "gönlünüzden almadıklarınız, sizin için",
+        "chrf_pp": 12.11,
+        "bleu": 0.0
+      },
+      {
+        "index": 113,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: zevceşinin üzerıen hıyanet etek istidadında",
+        "reference": "eşinin üzerine ihanet etmek eğiliminde",
+        "prediction": "eşiğin üstüne hainlik yaparak istiada",
+        "chrf_pp": 12.35,
+        "bleu": 0.0
+      },
+      {
+        "index": 370,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: surû eyledik.",
+        "reference": "başladık.",
+        "prediction": "surû eyledik.",
+        "chrf_pp": 12.35,
+        "bleu": 27.52
+      },
+      {
+        "index": 350,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: maevi..",
+        "reference": "manevî..",
+        "prediction": "korkunç...",
+        "chrf_pp": 12.43,
+        "bleu": 31.95
+      },
+      {
+        "index": 20,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: bahs madedyi aynet habırlatmak istreim:",
+        "reference": "bahis konusu maddeyi aynen hatırlatmak isterim:",
+        "prediction": "bahsedilen yerde iş yapmayı düşünelim:",
+        "chrf_pp": 13.09,
+        "bleu": 6.87
+      }
+    ],
+    "dictionary": []
+  }
+}

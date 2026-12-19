@@ -2,7 +2,7 @@
 """
 Nüvis v1.0.0 — Beyin (Qwen2.5 QLoRA) Değerlendirme Betiği
 ===========================================================
-`beyin_val.jsonl` doğrulama seti üzerinde Qwen2.5-3B + Capa_Beyin_Qwen25_LoRA
+`beyin_val.jsonl` doğrulama seti üzerinde Qwen2.5-3B + models/lora (veya seçilen adaptör)
 modelinin ürettiği çevirileri `sacrebleu` ile değerlendirir (chrF++ ve BLEU),
 sonuçları `benchmark_results_v1.json` dosyasına kaydeder.
 
@@ -33,7 +33,7 @@ import sacrebleu
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_TRAIN_FILE = BASE_DIR / "beyin_train.jsonl"
 DEFAULT_VAL_FILE = BASE_DIR / "beyin_val.jsonl"
-DEFAULT_ADAPTER_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
+DEFAULT_ADAPTER_DIR = BASE_DIR / "models" / "lora"
 DEFAULT_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 DEFAULT_OUTPUT = BASE_DIR / "benchmark_results_v1.json"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
@@ -68,7 +68,7 @@ def parse_args() -> argparse.Namespace:
         "--adapter-dir",
         type=Path,
         default=DEFAULT_ADAPTER_DIR,
-        help="Değerlendirilecek LoRA adaptör klasörü (varsayılan: Capa_Beyin_Qwen25_LoRA/final_adapter)",
+        help="Değerlendirilecek LoRA adaptör klasörü (varsayılan: models/lora)",
     )
     parser.add_argument("--base-model", type=str, default=DEFAULT_BASE_MODEL)
     parser.add_argument(

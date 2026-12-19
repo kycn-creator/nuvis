@@ -21,7 +21,7 @@
 Adını Osmanlı saray tarihçisi ve yazıcısı **Vakanüvis** geleneğinden alan **Nüvis**, matbu Osmanlıca gazete, dergi ve kitap sayfalarını görselden okuyup bağlamına uygun şekilde günümüz modern Türkçesine çeviren, yerel çalışan uçtan uca bir yapay zekâ platformudur.
 
 `v1.0.0` sürümü üç aşamalı bir hat kullanır:
-1. **Göz (`Capa_Goz_TrOCR`) + Dilimleyici v2 (`dilimleyici_v2.py`):** Eğrilik düzeltme, siyah kenar kırpma, sağdan sola çok sütunlu ayırma ve `auto` modda yatay bant destekli satır tespiti; CUDA'da native **FP16**, **`use_cache=True`**, `torch.inference_mode()` ve toplu okuma (`batch_size=8`).
+1. **Göz (`models/ocr`) + Dilimleyici v2 (`dilimleyici_v2.py`):** Eğrilik düzeltme, siyah kenar kırpma, sağdan sola çok sütunlu ayırma ve `auto` modda yatay bant destekli satır tespiti; CUDA'da native **FP16**, **`use_cache=True`**, `torch.inference_mode()` ve toplu okuma (`batch_size=8`).
 2. **Sözlük RAG (`sozluk_rag.py` / `OsmanlicaSozlukRAG`):** 9.965 maddelik Osmanlıca–Türkçe sözlük üzerinde tam/ek-soyma eşleşmeleri, modern Türkçe koruma filtresi ve harici paket gerektirmeyen standart kütüphaneli **Damerau-Levenshtein / SymSpell Fuzzy RAG** yedek katmanı (`0.15 ms/cümle`).
 3. **Beyin v2 (`Qwen2.5-3B-Instruct` LoRA / GGUF):** OCR gürültüsüne dayanıklı, sözlük-RAG destekli çeviri modeli. Otomatik öncelikli motor yönlendirmesi: **`GGUF (llama-cpp-python) → Ollama (Q8_0 → Q4_K_M) → Transformers/PEFT (4-bit NF4)`**.
 
@@ -42,7 +42,7 @@ Adını Osmanlı saray tarihçisi ve yazıcısı **Vakanüvis** geleneğinden al
                                       │  Satır Görselleri
                                       ▼
             ┌──────────────────────────────────────────────────┐
-            │  1) GÖZ — Capa_Goz_TrOCR (225.7M Parametre)      │
+            │  1) GÖZ — models/ocr (TrOCR, 225.7M Parametre)   │
             │  • ViT Encoder + TrOCR Decoder + Yatay Aynalama  │
             │  • CUDA Native FP16 + use_cache=True + Batch 8   │
             │  • 8 galeri satırında 3.92x hızlanma, 8/8 eşleşme│
@@ -125,23 +125,27 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-### 2. Model Dosyalarının Yerleşimi
-Model ağırlıkları boyutları nedeniyle Git deposunda tutulmaz; aşağıdaki yerel klasör yapısı beklenir:
+### 2. Model Dosyalarını İndirin (Hugging Face)
+Model ağırlıkları boyutları nedeniyle Git deposunda tutulmaz; tüm üretim ağırlıkları Hugging Face üzerinde [`EnsarKycn/nuvis-v1-models`](https://huggingface.co/EnsarKycn/nuvis-v1-models) deposunda barındırılır. Tek satırla doğrudan `models/` klasörüne indirebilirsiniz:
+
+```bash
+python -c "from huggingface_hub import snapshot_download; snapshot_download('EnsarKycn/nuvis-v1-models', local_dir='models')"
+```
+
+İndirme sonrası yerel klasör yapısı:
 
 ```
 nuvis/
-├── Capa_Goz_TrOCR/
-│   └── final_model/                    # config.json, model ağırlıkları, processor
-├── Capa_Beyin_Qwen25_LoRA/
-│   └── final_adapter/                  # v1 fallback (ilk çalıştırmada GitHub Releases'tan otomatik indirilebilir)
-└── Capa_Beyin_Qwen25_LoRA_v2/
-    ├── final_adapter/                  # v2 LoRA adaptörü (Transformers/PEFT modu için)
-    ├── nuvis_beyin_q8_0.gguf           # Önerilen Beyin v2 Q8_0 GGUF
-    └── nuvis_beyin_q4_k_m.gguf         # Hafif Beyin v2 Q4_K_M GGUF
+└── models/
+    ├── ocr/                           # Göz (TrOCR) — config.json, model.safetensors, processor
+    ├── gguf/
+    │   ├── nuvis-beyin-q8_0.gguf      # Önerilen Beyin v2 Q8_0 GGUF (~3.1 GB)
+    │   └── nuvis-beyin-q4_k_m.gguf    # Hafif Beyin v2 Q4_K_M GGUF (~1.8 GB)
+    └── lora/                          # Beyin v2 PEFT/LoRA adaptörü (Transformers fallback)
 ```
 
-* **Otomatik İndirme:** `python app.py` çalıştırıldığında `Capa_Goz_TrOCR/final_model` eksikse GitHub Releases (`v1.0.0`) üzerinden otomatik indirilir. GGUF/Ollama veya `Capa_Beyin_Qwen25_LoRA_v2/final_adapter` yoksa v1 adaptörü (`Capa_Beyin_Qwen25_LoRA/final_adapter`) fallback olarak indirilir.
-* **Kendi GGUF'ini Üretmek:** `Capa_Beyin_Qwen25_LoRA_v2/final_adapter` adaptörünü baz modelle birleştirmek için [merge_beyin_v2.py](merge_beyin_v2.py) betiğini kullanabilirsiniz (`python merge_beyin_v2.py --help`).
+* **Eksik Model Uyarısı:** `python app.py` çalıştırıldığında `models/ocr` (veya Transformers fallback modunda `models/lora`) eksikse terminalde yukarıdaki `EnsarKycn/nuvis-v1-models` indirme komutu gösterilir.
+* **Kendi GGUF'ini Üretmek:** `models/lora` adaptörünü baz modelle birleştirmek için [merge_beyin_v2.py](merge_beyin_v2.py) betiğini kullanabilirsiniz (`python merge_beyin_v2.py --help`).
 
 ### 3. Önerilen Hızlı Kurulum (Ollama — Q8_0 / Q4_K_M)
 [Ollama](https://ollama.com/) kuruluysa taşınabilir göreli yollu şablonları kullanarak modeli doğrudan kaydedin:
@@ -154,7 +158,7 @@ ollama create nuvis-beyin-v2-q8 -f Modelfile.q8.example
 ollama create nuvis-beyin-v2 -f Modelfile.q4.example
 ```
 
-> Not: `Modelfile.q8.example` ve `Modelfile.q4.example` dosyaları göreli yol (`./Capa_Beyin_Qwen25_LoRA_v2/...`) kullanır ve üretim ayarlarını (`temperature 0`, `repeat_penalty 1.0`, `num_ctx 2048`) içerir.
+> Not: `Modelfile.q8.example` ve `Modelfile.q4.example` dosyaları göreli yol (`./models/gguf/...`) kullanır ve üretim ayarlarını (`temperature 0`, `repeat_penalty 1.0`, `num_ctx 2048`) içerir.
 
 ### 4. Uygulamayı Başlatın
 ```bash
@@ -172,7 +176,7 @@ Açılış terminalinde aktif Göz ayarları (`dtype`, `use_cache`, `batch_size`
 | `NUVIS_BEYIN_BACKEND` | `auto` | Motor seçimi: `auto` (`GGUF → Ollama → Transformers/PEFT`), `gguf`, `ollama` veya `transformers` |
 | `NUVIS_OLLAMA_MODEL` | `nuvis-beyin-v2-q8` *(yoksa `nuvis-beyin-v2`)* | Kullanılacak Ollama model adını manuel belirler |
 | `NUVIS_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama sunucu adresi |
-| `NUVIS_GGUF_PATH` | `Capa_Beyin_Qwen25_LoRA_v2/nuvis_beyin_q8_0.gguf` *(ardından kök/Q4/v1)* | Doğrudan `llama-cpp-python` ile yüklenecek GGUF dosya yolu |
+| `NUVIS_GGUF_PATH` | `models/gguf/nuvis-beyin-q8_0.gguf` *(yoksa `nuvis-beyin-q4_k_m.gguf`)* | Doğrudan `llama-cpp-python` ile yüklenecek GGUF dosya yolu |
 | `NUVIS_REPEAT_PENALTY` | `1.0` | GGUF / Ollama tekrar cezası (`1.0` benchmark'ta en yüksek skoru verdi) |
 | `NUVIS_GOZ_BATCH_SIZE` | `8` | Çok satırlı belgelerde TrOCR toplu okuma (batch) boyutu |
 
@@ -199,6 +203,10 @@ python test_sozluk_rag.py
 ## 📂 Dizin Yapısı
 
 ```
+├── models/                        # (Git dışında) HF EnsarKycn/nuvis-v1-models ağırlıkları
+│   ├── ocr/                       # Göz (TrOCR) üretim modeli
+│   ├── gguf/                      # Beyin v2 Q8_0 ve Q4_K_M GGUF dosyaları
+│   └── lora/                      # Beyin v2 PEFT/LoRA adaptörü
 ├── app.py                         # Nüvis v1.0.0 ana başlatıcı
 ├── nuvis_arayuz.py                # FastAPI + Uvicorn web arayüzü, hibrit Beyin & OCR API
 ├── dilimleyici_v2.py              # Eğrilik düzeltme, çok sütunlu ve auto yatay bant dilimleyici

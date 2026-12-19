@@ -3,7 +3,7 @@
 Nüvis — Beyin v2 LoRA Adaptör Birleştirme Betiği (`merge_beyin_v2.py`)
 ======================================================================
 `Qwen/Qwen2.5-3B-Instruct` temel modelini **4-bit OLMADAN** CPU üzerinde tam
-hassasiyetle (`float16` veya `bfloat16`) yükler, `Capa_Beyin_Qwen25_LoRA_v2/final_adapter`
+hassasiyetle (`float16` veya `bfloat16`) yükler, `models/lora`
 adaptörünü salt okunur bağlar, `merge_and_unload()` çalıştırır ve birleştirilmiş
 modeli tokenizer ile birlikte `Capa_Beyin_Qwen25_Merged_v2` klasörüne kaydeder.
 
@@ -32,6 +32,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 BASE_DIR = Path(__file__).resolve().parent
 PROTECTED_DIRS = (
+    BASE_DIR / "models",
     BASE_DIR / "Capa_Beyin_Qwen25_LoRA",
     BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2",
     BASE_DIR / "Capa_Goz_TrOCR",
@@ -55,8 +56,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--adapter-dir",
-        default="Capa_Beyin_Qwen25_LoRA_v2/final_adapter",
-        help="Salt okunur açılacak PEFT LoRA adaptör klasörü (varsayılan: Capa_Beyin_Qwen25_LoRA_v2/final_adapter).",
+        default="models/lora",
+        help="Salt okunur açılacak PEFT LoRA adaptör klasörü (varsayılan: models/lora).",
     )
     parser.add_argument(
         "--output-dir",
@@ -169,7 +170,8 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
     )
     print(
-        "  llama-quantize nuvis_beyin_v2_f16.gguf Capa_Beyin_Qwen25_LoRA_v2/nuvis_beyin_q4_k_m.gguf Q4_K_M",
+        "  llama-quantize nuvis_beyin_v2_f16.gguf models/gguf/nuvis-beyin-q8_0.gguf Q8_0\n"
+        "  llama-quantize nuvis_beyin_v2_f16.gguf models/gguf/nuvis-beyin-q4_k_m.gguf Q4_K_M",
         flush=True,
     )
     return 0

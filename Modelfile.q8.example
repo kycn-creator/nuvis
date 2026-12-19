@@ -1,4 +1,4 @@
-FROM ./Capa_Beyin_Qwen25_LoRA_v2/nuvis_beyin_q8_0.gguf
+FROM ./models/gguf/nuvis-beyin-q8_0.gguf
 PARAMETER temperature 0
 PARAMETER repeat_penalty 1.0
 PARAMETER num_ctx 2048

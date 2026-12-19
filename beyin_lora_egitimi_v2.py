@@ -45,6 +45,7 @@ DEFAULT_OUT = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2"
 BEYIN_V2_LOG_PATH = BASE_DIR / "beyin_egitimi_v2.log"
 
 PROTECTED_OUTPUT_DIRS = (
+    BASE_DIR / "models",
     BASE_DIR / "Capa_Beyin_Qwen25_LoRA",
     BASE_DIR / "Capa_Goz_TrOCR",
     BASE_DIR / "Goz_Egitim_Seti",

@@ -26,6 +26,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 BASE_DIR = Path(__file__).resolve().parent
 PROTECTED_DIRS = (
+    BASE_DIR / "models",
     BASE_DIR / "Capa_Beyin_Qwen25_LoRA",
     BASE_DIR / "Capa_Goz_TrOCR",
     BASE_DIR / "Goz_Egitim_Seti",
@@ -49,8 +50,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--adapter-dir",
-        default="Capa_Beyin_Qwen25_LoRA/final_adapter",
-        help="Salt okunur açılacak PEFT LoRA adaptör klasörü (varsayılan: Capa_Beyin_Qwen25_LoRA/final_adapter).",
+        default="models/lora",
+        help="Salt okunur açılacak PEFT LoRA adaptör klasörü (varsayılan: models/lora).",
     )
     parser.add_argument(
         "--output-dir",
@@ -134,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     print("\n[Tamam] LoRA birleştirme başarıyla tamamlandı.", flush=True)
     print("Sonraki adım (GGUF Q4_K_M dönüşümü için örnek):", flush=True)
     print(f"  python <llama.cpp>/convert_hf_to_gguf.py \"{output_path}\" --outfile nuvis_beyin_f16.gguf", flush=True)
-    print("  llama-quantize nuvis_beyin_f16.gguf Capa_Beyin_Qwen25_LoRA/nuvis_beyin_q4_k_m.gguf Q4_K_M", flush=True)
+    print("  llama-quantize nuvis_beyin_f16.gguf models/gguf/nuvis-beyin-q4_k_m.gguf Q4_K_M", flush=True)
     return 0
 
 

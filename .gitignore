@@ -16,7 +16,8 @@ build/
 benchmark_*.json
 
 # Heavy AI Model Weights (>100MB cannot be pushed to standard GitHub repos)
-# Model weights are distributed via GitHub Releases (v1.0.0) and auto-downloaded on first run
+# Model weights are hosted on Hugging Face (EnsarKycn/nuvis-v1-models) under models/
+models/
 Capa_Goz_TrOCR/
 Capa_Beyin_Qwen25_LoRA/
 Capa_Beyin_Qwen25_LoRA_v2/

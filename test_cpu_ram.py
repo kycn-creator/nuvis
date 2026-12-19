@@ -33,7 +33,7 @@ from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 BASE_DIR = Path(__file__).resolve().parent
-BEYIN_ADAPTER_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
+BEYIN_ADAPTER_DIR = BASE_DIR / "models" / "lora"
 BEYIN_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 
 

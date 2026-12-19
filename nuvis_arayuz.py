@@ -2,8 +2,8 @@
 """
 Nüvis v1.0.0 — Osmanlıca Okuma ve Çeviri Web Arayüzü
 ====================================================
-- Göz (OCR)     : Capa_Goz_TrOCR/final_model (TrOCR + Yatay Aynalama)
-- Beyin (LLM)   : Capa_Beyin_Qwen25_LoRA/final_adapter (Qwen2.5-3B-Instruct QLoRA)
+- Göz (OCR)     : models/ocr (TrOCR + Yatay Aynalama)
+- Beyin (LLM)   : models/gguf/nuvis-beyin-q8_0.gguf | nuvis-beyin-q4_k_m.gguf | models/lora (Qwen2.5-3B-Instruct QLoRA)
 - Sözlük        : osmanlica_turkce_sozluk.json (9.965 Osmanlıca-Türkçe madde)
 
 Çalıştırma:
@@ -57,16 +57,20 @@ from dilimleyici_v2 import segment_page_v2
 from sozluk_rag import OsmanlicaSozlukRAG, build_user_prompt
 
 BASE_DIR = Path(__file__).resolve().parent
-GOZ_MODEL_DIR = BASE_DIR / "Capa_Goz_TrOCR" / "final_model"
+HF_MODELS_REPO = "EnsarKycn/nuvis-v1-models"
+HF_MODELS_URL = f"https://huggingface.co/{HF_MODELS_REPO}"
+HF_DOWNLOAD_CMD = (
+    'python -c "from huggingface_hub import snapshot_download; '
+    f"snapshot_download('{HF_MODELS_REPO}', local_dir='models')\""
+)
+MODELS_DIR = BASE_DIR / "models"
+GOZ_MODEL_DIR = MODELS_DIR / "ocr"
+BEYIN_ADAPTER_DIR = MODELS_DIR / "lora"
+BEYIN_ADAPTER_V2_DIR = BEYIN_ADAPTER_DIR
 BEYIN_ADAPTER_V1_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
-BEYIN_ADAPTER_V2_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "final_adapter"
-BEYIN_ADAPTER_DIR = BEYIN_ADAPTER_V2_DIR
-BEYIN_GGUF_V2_Q8_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "nuvis_beyin_q8_0.gguf"
-BEYIN_GGUF_ROOT_Q8_PATH = BASE_DIR / "nuvis_beyin_q8_0.gguf"
-BEYIN_GGUF_V2_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "nuvis_beyin_q4_k_m.gguf"
-BEYIN_GGUF_ROOT_PATH = BASE_DIR / "nuvis_beyin_q4_k_m.gguf"
-BEYIN_GGUF_V1_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "nuvis_beyin_q4_k_m.gguf"
-BEYIN_GGUF_DEFAULT_PATH = BEYIN_GGUF_V2_Q8_PATH
+BEYIN_GGUF_Q8_PATH = MODELS_DIR / "gguf" / "nuvis-beyin-q8_0.gguf"
+BEYIN_GGUF_Q4_PATH = MODELS_DIR / "gguf" / "nuvis-beyin-q4_k_m.gguf"
+BEYIN_GGUF_DEFAULT_PATH = BEYIN_GGUF_Q8_PATH
 OLLAMA_DEFAULT_URL = "http://127.0.0.1:11434"
 OLLAMA_DEFAULT_MODELS: tuple[str, ...] = ("nuvis-beyin-v2-q8", "nuvis-beyin-v2")
 OLLAMA_DEFAULT_MODEL = OLLAMA_DEFAULT_MODELS[0]
@@ -258,38 +262,35 @@ def resolve_beyin_adapter_dir(
     v2_dir: Path | None = None,
     v1_dir: Path | None = None,
 ) -> tuple[Path, str]:
-    """Beyin LoRA adaptör klasörünü seçer: NUVIS_BEYIN_ADAPTER_DIR > v2 > v1 fallback."""
+    """Beyin LoRA adaptör klasörünü seçer: NUVIS_BEYIN_ADAPTER_DIR > models/lora > varsa legacy v1."""
     env_val = os.environ.get("NUVIS_BEYIN_ADAPTER_DIR", "").strip()
     if env_val:
         candidate = Path(env_val)
         resolved = candidate if candidate.is_absolute() else (BASE_DIR / candidate)
         return resolved, "env:NUVIS_BEYIN_ADAPTER_DIR"
 
-    target_v2 = v2_dir if v2_dir is not None else BEYIN_ADAPTER_V2_DIR
+    target_v2 = v2_dir if v2_dir is not None else BEYIN_ADAPTER_DIR
     target_v1 = v1_dir if v1_dir is not None else BEYIN_ADAPTER_V1_DIR
     if (target_v2 / "adapter_config.json").is_file():
-        return target_v2, "v2"
+        return target_v2, "models/lora"
 
-    print(
-        f"[Uyarı] Beyin v2 adaptörü bulunamadı ({target_v2}); v1 adaptörüne düşülüyor: {target_v1}",
-        flush=True,
-    )
-    return target_v1, "v1-fallback"
+    if (target_v1 / "adapter_config.json").is_file():
+        print(
+            f"[Uyarı] Beyin v2 adaptörü bulunamadı ({target_v2}); legacy v1 adaptörüne düşülüyor: {target_v1}",
+            flush=True,
+        )
+        return target_v1, "v1-fallback"
+
+    return target_v2, "models/lora"
 
 
 def resolve_gguf_path() -> Path:
-    """NUVIS_GGUF_PATH ortam değişkenini veya mevcut ilk GGUF yolunu (v2 Q8 -> kök Q8 -> v2 Q4 -> kök Q4 -> v1) döndürür."""
+    """NUVIS_GGUF_PATH ortam değişkenini veya mevcut ilk GGUF yolunu (models/gguf Q8 -> Q4) döndürür."""
     env_val = os.environ.get("NUVIS_GGUF_PATH", "").strip()
     if env_val:
         candidate = Path(env_val)
         return candidate if candidate.is_absolute() else (BASE_DIR / candidate)
-    for path in (
-        BEYIN_GGUF_V2_Q8_PATH,
-        BEYIN_GGUF_ROOT_Q8_PATH,
-        BEYIN_GGUF_V2_PATH,
-        BEYIN_GGUF_ROOT_PATH,
-        BEYIN_GGUF_V1_PATH,
-    ):
+    for path in (BEYIN_GGUF_Q8_PATH, BEYIN_GGUF_Q4_PATH):
         if path.is_file():
             return path
     return BEYIN_GGUF_DEFAULT_PATH
@@ -967,22 +968,29 @@ def _download_and_extract_release(zip_name: str, check_file: Path, label: str) -
                 pass
 
 
-def ensure_models_ready() -> None:
-    """Göz ve Beyin model ağırlıklarının yerel diskte mevcut olduğundan emin olur."""
-    _download_and_extract_release(
-        GOZ_ZIP_NAME,
-        GOZ_MODEL_DIR / "config.json",
-        "Göz (TrOCR OCR Modeli)",
+def _missing_model_message(label: str, expected_dir: Path) -> str:
+    """Eksik model ağırlıkları için Hugging Face indirme komutunu içeren açık mesaj üretir."""
+    return (
+        f"\n❌ '{label}' yerel diskte bulunamadı.\n"
+        f"   Beklenen klasör : {expected_dir}\n"
+        f"   Hugging Face    : {HF_MODELS_URL}\n"
+        f"   İndirme komutu  :\n"
+        f"     {HF_DOWNLOAD_CMD}\n"
     )
+
+
+def ensure_models_ready() -> None:
+    """Göz ve (gerekliyse) Beyin model ağırlıklarının yerel diskte mevcut olduğundan emin olur."""
+    if not (GOZ_MODEL_DIR / "config.json").is_file():
+        raise FileNotFoundError(_missing_model_message("Göz (TrOCR OCR Modeli)", GOZ_MODEL_DIR))
+
     backend_kind, _, _ = decide_beyin_backend()
-    has_custom_env = bool(os.environ.get("NUVIS_BEYIN_ADAPTER_DIR", "").strip())
-    has_v2 = (BEYIN_ADAPTER_V2_DIR / "adapter_config.json").is_file()
-    if backend_kind not in ("gguf", "ollama") and not has_custom_env and not has_v2:
-        _download_and_extract_release(
-            BEYIN_ZIP_NAME,
-            BEYIN_ADAPTER_V1_DIR / "adapter_config.json",
-            "Beyin (Qwen2.5 QLoRA Adaptörü)",
-        )
+    if backend_kind not in ("gguf", "ollama"):
+        chosen_adapter_dir, _ = resolve_beyin_adapter_dir()
+        if not (chosen_adapter_dir / "adapter_config.json").is_file():
+            raise FileNotFoundError(
+                _missing_model_message("Beyin (Qwen2.5 QLoRA Adaptörü)", chosen_adapter_dir)
+            )
 
 
 def load_engines() -> None:
@@ -1073,13 +1081,9 @@ def load_engines() -> None:
                 flush=True,
             )
         if not (chosen_adapter_dir / "adapter_config.json").is_file():
-            _download_and_extract_release(
-                BEYIN_ZIP_NAME,
-                BEYIN_ADAPTER_V1_DIR / "adapter_config.json",
-                "Beyin (Qwen2.5 QLoRA Adaptörü)",
+            raise FileNotFoundError(
+                _missing_model_message("Beyin (Qwen2.5 QLoRA Adaptörü)", chosen_adapter_dir)
             )
-            chosen_adapter_dir = BEYIN_ADAPTER_V1_DIR
-            adapter_source = "v1-downloaded"
         peft_backend = TransformersBeyinBackend(
             base_model_name=BEYIN_BASE_MODEL,
             adapter_dir=chosen_adapter_dir,

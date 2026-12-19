@@ -1,0 +1,149 @@
+{
+  "backend": "ollama",
+  "dataset_distribution": {
+    "train": {
+      "file": "beyin_train.jsonl",
+      "total": 17066,
+      "sentence": {
+        "count": 7599,
+        "pct": 44.53
+      },
+      "dictionary": {
+        "count": 9467,
+        "pct": 55.47
+      }
+    },
+    "val": {
+      "file": "beyin_val_v2_clean.jsonl",
+      "total": 399,
+      "sentence": {
+        "count": 399,
+        "pct": 100.0
+      },
+      "dictionary": {
+        "count": 0,
+        "pct": 0.0
+      }
+    }
+  },
+  "model": "nuvis-beyin-v2",
+  "adapter": null,
+  "ollama_model": "nuvis-beyin-v2",
+  "ollama_url": "http://127.0.0.1:11434",
+  "repeat_penalty": 1.0,
+  "val_file": "beyin_val_v2_clean.jsonl",
+  "evaluated_count": 399,
+  "limit": null,
+  "batch_size": 1,
+  "strip_rag": false,
+  "v1_format": false,
+  "elapsed_sec": 104.29,
+  "avg_ms_per_sample": 261.38,
+  "sacrebleu_version": "2.6.0",
+  "metrics": {
+    "chrf_pp": 74.62,
+    "bleu": 60.01
+  },
+  "by_type": {
+    "sentence": {
+      "count": 399,
+      "chrf_pp": 74.62,
+      "bleu": 60.01
+    }
+  },
+  "worst_10_examples": {
+    "sentence": [
+      {
+        "index": 143,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- tamâmen: tümüyle.\n- teshîr: büyüleme.\n- kabza: sap.\n- kürre: 1.sıpa. 2.tay.\n\nLatin Osmanlıca Metin: müstevlî olup kabza-yı teshîre getürdüler ve tamamen kürre-i",
+        "reference": "hâkim olup zapturabt altına getirdiler ve tamamen küre-i",
+        "prediction": "yakınlaşmış olup büyülemeye çalıştıkları sap ve bütün",
+        "chrf_pp": 14.1,
+        "bleu": 6.77
+      },
+      {
+        "index": 370,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: şurû eyledik.",
+        "reference": "başladık.",
+        "prediction": "şuruya geldik.",
+        "chrf_pp": 14.76,
+        "bleu": 27.52
+      },
+      {
+        "index": 214,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- irtihâl: 1.göçme. 2.ölüm.\n- harem: harem, herkesin giremeyeceği yer.\n- sene: yıl.\n- cedd: ata.\n- cenb: taraf.\n\nLatin Osmanlıca Metin: sene 1018'de tâ‘ûndan irtihâl edüb ‘Âşık câmi‘i hareminde ceddi cenbinde",
+        "reference": "sene 1018'de vebadan vefat edip Aşık camii avlusunda dedesinin yanında",
+        "prediction": "1018 senesiyle tauntadan ölüp, ‘Âşık câmi‘i hareminde ceddi cenbinde",
+        "chrf_pp": 17.05,
+        "bleu": 0.0
+      },
+      {
+        "index": 197,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- tasdîk: onay, doğrulama.\n\nLatin Osmanlıca Metin: - Tasdik ederim..",
+        "reference": "- Onaylarım..",
+        "prediction": "- Tasdik ederim..",
+        "chrf_pp": 17.1,
+        "bleu": 23.64
+      },
+      {
+        "index": 184,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- destbûs: el öpen.\n- resul: 1.elçi. 2.peygamber.\n- cümle: 1.bütün, tüm. 2.tümce.\n- pîşva: önder, lider.\n- pîr: 1.yaşlı. 2.tarikat kurucusu.\n\nLatin Osmanlıca Metin: destbûs Resûl ile şerefyâb oldu. Cümle hukemâlara pîr ü pîşvâ olub",
+        "reference": "Resul'ün elini öperek şereflendi. Bütün bilgelerin piri ve önderi olup",
+        "prediction": "elçi Resul ile şerefyap oldu. Cümle hukemalara önder ve önderlik edip",
+        "chrf_pp": 21.77,
+        "bleu": 4.03
+      },
+      {
+        "index": 299,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: sefk-i dimâdan elbette mudara hayırlıdır",
+        "reference": "kan dökülmesinden elbette idare-i kelâm ve alttan almak hayırlıdır",
+        "prediction": "düşkünlük sefkiyle elbette yenileme hayırlıdır",
+        "chrf_pp": 25.17,
+        "bleu": 5.71
+      },
+      {
+        "index": 88,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- iktizâ: 1.gerekme. 2.ihtiyaç.\n- tâbi: 1.uyan, tabi olan. 2.boyun eğen.\n- muktezî: gereken.\n\nLatin Osmanlıca Metin: ‘âdet-i ilâhiyye ve muktezâ-yı tabîʻat-ı kevniyye ve iktizâ-yı temeddün-i",
+        "reference": "ilahi âdet ve yaratılışın gereği ve medeniyetin ihtiyacı",
+        "prediction": "ilahi olan uyum ve kavmin tabiatının gereğinden geçen gereği",
+        "chrf_pp": 25.25,
+        "bleu": 6.27
+      },
+      {
+        "index": 243,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- teşebbüs: girişim.\n- tedarikât: hazırlıklar.\n\nLatin Osmanlıca Metin: tedarükatına teşebbüs olundu.",
+        "reference": "tedariklerine girişildi.",
+        "prediction": "hazırlıklarına girişilmiştir.",
+        "chrf_pp": 25.81,
+        "bleu": 27.52
+      },
+      {
+        "index": 139,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- zuhûr: ortaya çıkma, görünme.\n- ihbâr: bildirme, haber verme.\n\nLatin Osmanlıca Metin: zuhûrunu ihbâr ederler idi. [1]",
+        "reference": "meydana geleceğini haber verirler idi.",
+        "prediction": "ortaya çıkışı bildirirler idi. [1]",
+        "chrf_pp": 28.04,
+        "bleu": 11.04
+      },
+      {
+        "index": 132,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- beyân: açıklama, ifade etme, dile getirme.\n- hisse: pay.\n\nLatin Osmanlıca Metin: Beyan-ı hisse hangi uzvumu tevkil edeceğimi şaşırdım.",
+        "reference": "Duyguların ifadesi için hangi uzvumu görevlendireceğimi şaşırdım.",
+        "prediction": "Paylaşımın beyanı hangi adı verileceğini şaşırdım.",
+        "chrf_pp": 28.83,
+        "bleu": 12.6
+      }
+    ],
+    "dictionary": []
+  }
+}

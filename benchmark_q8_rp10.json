@@ -1,0 +1,149 @@
+{
+  "backend": "ollama",
+  "dataset_distribution": {
+    "train": {
+      "file": "beyin_train.jsonl",
+      "total": 17066,
+      "sentence": {
+        "count": 7599,
+        "pct": 44.53
+      },
+      "dictionary": {
+        "count": 9467,
+        "pct": 55.47
+      }
+    },
+    "val": {
+      "file": "beyin_val_v2_clean.jsonl",
+      "total": 399,
+      "sentence": {
+        "count": 399,
+        "pct": 100.0
+      },
+      "dictionary": {
+        "count": 0,
+        "pct": 0.0
+      }
+    }
+  },
+  "model": "nuvis-beyin-v2-q8",
+  "adapter": null,
+  "ollama_model": "nuvis-beyin-v2-q8",
+  "ollama_url": "http://127.0.0.1:11434",
+  "repeat_penalty": 1.0,
+  "val_file": "beyin_val_v2_clean.jsonl",
+  "evaluated_count": 399,
+  "limit": null,
+  "batch_size": 1,
+  "strip_rag": false,
+  "v1_format": false,
+  "elapsed_sec": 132.68,
+  "avg_ms_per_sample": 332.53,
+  "sacrebleu_version": "2.6.0",
+  "metrics": {
+    "chrf_pp": 75.46,
+    "bleu": 61.07
+  },
+  "by_type": {
+    "sentence": {
+      "count": 399,
+      "chrf_pp": 75.46,
+      "bleu": 61.07
+    }
+  },
+  "worst_10_examples": {
+    "sentence": [
+      {
+        "index": 197,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- tasdîk: onay, doğrulama.\n\nLatin Osmanlıca Metin: - Tasdik ederim..",
+        "reference": "- Onaylarım..",
+        "prediction": "- Tasdik ederim..",
+        "chrf_pp": 17.1,
+        "bleu": 23.64
+      },
+      {
+        "index": 370,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: şurû eyledik.",
+        "reference": "başladık.",
+        "prediction": "şurada eyledik.",
+        "chrf_pp": 17.21,
+        "bleu": 27.52
+      },
+      {
+        "index": 214,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- irtihâl: 1.göçme. 2.ölüm.\n- harem: harem, herkesin giremeyeceği yer.\n- sene: yıl.\n- cedd: ata.\n- cenb: taraf.\n\nLatin Osmanlıca Metin: sene 1018'de tâ‘ûndan irtihâl edüb ‘Âşık câmi‘i hareminde ceddi cenbinde",
+        "reference": "sene 1018'de vebadan vefat edip Aşık camii avlusunda dedesinin yanında",
+        "prediction": "1018 senesinde taşından geçip Ahşap Camii haremindedirken cenbinde",
+        "chrf_pp": 18.81,
+        "bleu": 0.0
+      },
+      {
+        "index": 28,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- ittihâd: birlik.\n- asâkir: askerler.\n- eger: eğer.\n- netîce: sonuç.\n\nLatin Osmanlıca Metin: ittihâdları bu netîceyi münticdir ki eger ʻasâkir-i kāhire-i ʻOsmâniyye",
+        "reference": "birliktelikleri şu neticeyi doğurur ki eğer kahraman Osmanlı askerleri",
+        "prediction": "birliği他们是这个结果的来源, eğer Osmanlı kabileleri",
+        "chrf_pp": 19.1,
+        "bleu": 5.71
+      },
+      {
+        "index": 301,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- efkâr: fikirler, dü şünceler.\n- serd: 1.soğuk. 2.sert, haşin.\n- hakk: kazıma.\n\nLatin Osmanlıca Metin: “Viktor Hugo”da serd eylediğiniz efkâr-ı edebiyeyi hakkıyla",
+        "reference": "\"Victor Hugo\"da öne sürdüğünüz edebî düşünceleri tam anlamıyla",
+        "prediction": "“Viktor Hugo”da serd eylediğiniz edebî fikirleri hakkıyla",
+        "chrf_pp": 21.55,
+        "bleu": 3.71
+      },
+      {
+        "index": 184,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- destbûs: el öpen.\n- resul: 1.elçi. 2.peygamber.\n- cümle: 1.bütün, tüm. 2.tümce.\n- pîşva: önder, lider.\n- pîr: 1.yaşlı. 2.tarikat kurucusu.\n\nLatin Osmanlıca Metin: destbûs Resûl ile şerefyâb oldu. Cümle hukemâlara pîr ü pîşvâ olub",
+        "reference": "Resul'ün elini öperek şereflendi. Bütün bilgelerin piri ve önderi olup",
+        "prediction": "elçi Resul ile şerefyâb oldu. Cümle hukemâlara önder ve önderlik edip",
+        "chrf_pp": 21.77,
+        "bleu": 4.03
+      },
+      {
+        "index": 299,
+        "type": "sentence",
+        "input": "Latin Osmanlıca Metin: sefk-i dimâdan elbette mudara hayırlıdır",
+        "reference": "kan dökülmesinden elbette idare-i kelâm ve alttan almak hayırlıdır",
+        "prediction": "kıvrım kıvrım sefketmek elbette kaydara hayırlıdır",
+        "chrf_pp": 25.54,
+        "bleu": 5.85
+      },
+      {
+        "index": 243,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- teşebbüs: girişim.\n- tedarikât: hazırlıklar.\n\nLatin Osmanlıca Metin: tedarükatına teşebbüs olundu.",
+        "reference": "tedariklerine girişildi.",
+        "prediction": "hazırlıklarına girişilmiştir.",
+        "chrf_pp": 25.81,
+        "bleu": 27.52
+      },
+      {
+        "index": 139,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- zuhûr: ortaya çıkma, görünme.\n- ihbâr: bildirme, haber verme.\n\nLatin Osmanlıca Metin: zuhûrunu ihbâr ederler idi. [1]",
+        "reference": "meydana geleceğini haber verirler idi.",
+        "prediction": "ortaya çıkışı bildirirler idi. [1]",
+        "chrf_pp": 28.04,
+        "bleu": 11.04
+      },
+      {
+        "index": 0,
+        "type": "sentence",
+        "input": "Referans Sözlük:\n- itmînân: emin olma, kendine güvenme.\n\nLatin Osmanlıca Metin: bileceğine itminan hasıl eylesin.",
+        "reference": "bileceğine kanaat getirip emin olsun.",
+        "prediction": "bileceğine itminan hasıl eylesin.",
+        "chrf_pp": 31.13,
+        "bleu": 10.4
+      }
+    ],
+    "dictionary": []
+  }
+}

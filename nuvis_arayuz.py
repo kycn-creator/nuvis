@@ -61,17 +61,21 @@ GOZ_MODEL_DIR = BASE_DIR / "Capa_Goz_TrOCR" / "final_model"
 BEYIN_ADAPTER_V1_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
 BEYIN_ADAPTER_V2_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "final_adapter"
 BEYIN_ADAPTER_DIR = BEYIN_ADAPTER_V2_DIR
+BEYIN_GGUF_V2_Q8_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "nuvis_beyin_q8_0.gguf"
+BEYIN_GGUF_ROOT_Q8_PATH = BASE_DIR / "nuvis_beyin_q8_0.gguf"
 BEYIN_GGUF_V2_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "nuvis_beyin_q4_k_m.gguf"
 BEYIN_GGUF_ROOT_PATH = BASE_DIR / "nuvis_beyin_q4_k_m.gguf"
 BEYIN_GGUF_V1_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "nuvis_beyin_q4_k_m.gguf"
-BEYIN_GGUF_DEFAULT_PATH = BEYIN_GGUF_V2_PATH
+BEYIN_GGUF_DEFAULT_PATH = BEYIN_GGUF_V2_Q8_PATH
 OLLAMA_DEFAULT_URL = "http://127.0.0.1:11434"
-OLLAMA_DEFAULT_MODEL = "nuvis-beyin-v2"
+OLLAMA_DEFAULT_MODELS: tuple[str, ...] = ("nuvis-beyin-v2-q8", "nuvis-beyin-v2")
+OLLAMA_DEFAULT_MODEL = OLLAMA_DEFAULT_MODELS[0]
 OLLAMA_HEALTH_TIMEOUT_SEC = 2.0
 OLLAMA_GENERATE_TIMEOUT_SEC = 120.0
 BEYIN_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 BEYIN_STOP_TOKENS: tuple[str, ...] = ("<|im_end|>", "<|endoftext|>")
 BEYIN_REPETITION_PENALTY = 1.05
+BEYIN_GGUF_OLLAMA_REPEAT_PENALTY = 1.0
 BEYIN_MIN_NEW_TOKENS = 128
 BEYIN_MAX_NEW_TOKENS = 512
 OCR_CONTEXT_MAX_CHARS = 500
@@ -250,12 +254,18 @@ def resolve_beyin_adapter_dir(
 
 
 def resolve_gguf_path() -> Path:
-    """NUVIS_GGUF_PATH ortam değişkenini veya mevcut ilk GGUF model yolunu (v2 -> kök -> v1) döndürür."""
+    """NUVIS_GGUF_PATH ortam değişkenini veya mevcut ilk GGUF yolunu (v2 Q8 -> kök Q8 -> v2 Q4 -> kök Q4 -> v1) döndürür."""
     env_val = os.environ.get("NUVIS_GGUF_PATH", "").strip()
     if env_val:
         candidate = Path(env_val)
         return candidate if candidate.is_absolute() else (BASE_DIR / candidate)
-    for path in (BEYIN_GGUF_V2_PATH, BEYIN_GGUF_ROOT_PATH, BEYIN_GGUF_V1_PATH):
+    for path in (
+        BEYIN_GGUF_V2_Q8_PATH,
+        BEYIN_GGUF_ROOT_Q8_PATH,
+        BEYIN_GGUF_V2_PATH,
+        BEYIN_GGUF_ROOT_PATH,
+        BEYIN_GGUF_V1_PATH,
+    ):
         if path.is_file():
             return path
     return BEYIN_GGUF_DEFAULT_PATH
@@ -271,11 +281,68 @@ def _import_llama_cls() -> Any | None:
         return None
 
 
-def resolve_ollama_config() -> tuple[str, str]:
-    """NUVIS_OLLAMA_URL ve NUVIS_OLLAMA_MODEL ortam değişkenlerini veya varsayılanları döndürür."""
+def _ollama_quant_label(model_name: str) -> str:
+    """Ollama model adına göre okunabilir kuantalama etiketini döndürür."""
+    low = model_name.lower()
+    base = low[:-7] if low.endswith(":latest") else low
+    if "q8" in base:
+        return "Q8_0"
+    if "q6" in base:
+        return "Q6_K"
+    if "q5" in base:
+        return "Q5_K_M"
+    if "q4" in base or base == "nuvis-beyin-v2":
+        return "Q4_K_M"
+    return "GGUF"
+
+
+def resolve_ollama_candidates() -> tuple[str, list[str]]:
+    """NUVIS_OLLAMA_URL ve model aday listesini döndürür (env yoksa: q8 -> q4 önceliği)."""
     base_url = os.environ.get("NUVIS_OLLAMA_URL", OLLAMA_DEFAULT_URL).strip().rstrip("/")
-    model_name = os.environ.get("NUVIS_OLLAMA_MODEL", OLLAMA_DEFAULT_MODEL).strip()
-    return (base_url or OLLAMA_DEFAULT_URL), (model_name or OLLAMA_DEFAULT_MODEL)
+    env_model = os.environ.get("NUVIS_OLLAMA_MODEL", "").strip()
+    models = [env_model] if env_model else list(OLLAMA_DEFAULT_MODELS)
+    return (base_url or OLLAMA_DEFAULT_URL), models
+
+
+def resolve_ollama_config() -> tuple[str, str]:
+    """NUVIS_OLLAMA_URL ve öncelikli Ollama model adını döndürür."""
+    base_url, models = resolve_ollama_candidates()
+    return base_url, models[0]
+
+
+def find_available_ollama_model(
+    base_url: str | None = None,
+    model_name: str | None = None,
+    timeout: float = OLLAMA_HEALTH_TIMEOUT_SEC,
+) -> tuple[bool, str | None, str]:
+    """Yerel Ollama /api/tags çıktısından öncelik sırasına göre ilk mevcut modeli seçer."""
+    cfg_url, cfg_candidates = resolve_ollama_candidates()
+    url = (base_url or cfg_url).rstrip("/")
+    candidates = [model_name.strip()] if (model_name and model_name.strip()) else cfg_candidates
+    tags_url = f"{url}/api/tags"
+    try:
+        req = urllib.request.Request(tags_url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        models = payload.get("models", []) if isinstance(payload, dict) else []
+        available_names = [
+            str(item.get("name") or item.get("model") or "").strip()
+            for item in models
+            if isinstance(item, dict)
+        ]
+        available_set = {n for n in available_names if n}
+        for target in candidates:
+            accepted = [target]
+            if ":" not in target:
+                accepted.append(f"{target}:latest")
+            elif target.endswith(":latest"):
+                accepted.append(target[: -len(":latest")])
+            for acc in accepted:
+                if acc in available_set:
+                    return True, target, f"Ollama hazır ({acc})"
+        return False, None, f"Ollama erişilebilir ancak aday modeller ({candidates}) bulunamadı"
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
+        return False, None, f"Ollama erişilemedi ({exc})"
 
 
 def check_ollama_available(
@@ -284,29 +351,12 @@ def check_ollama_available(
     timeout: float = OLLAMA_HEALTH_TIMEOUT_SEC,
 ) -> tuple[bool, str]:
     """Yerel Ollama servisine kısa timeout ile GET /api/tags atıp hedef modelin varlığını kontrol eder."""
-    cfg_url, cfg_model = resolve_ollama_config()
-    url = (base_url or cfg_url).rstrip("/")
-    target = (model_name or cfg_model).strip()
-    tags_url = f"{url}/api/tags"
-    try:
-        req = urllib.request.Request(tags_url, headers={"Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        models = payload.get("models", []) if isinstance(payload, dict) else []
-        accepted = {target}
-        if ":" not in target:
-            accepted.add(f"{target}:latest")
-        elif target.endswith(":latest"):
-            accepted.add(target[: -len(":latest")])
-        for item in models:
-            if not isinstance(item, dict):
-                continue
-            cand = str(item.get("name") or item.get("model") or "").strip()
-            if cand in accepted:
-                return True, f"Ollama hazır ({cand})"
-        return False, f"Ollama erişilebilir ancak '{target}' modeli bulunamadı"
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
-        return False, f"Ollama erişilemedi ({exc})"
+    ok, _chosen, msg = find_available_ollama_model(
+        base_url=base_url,
+        model_name=model_name,
+        timeout=timeout,
+    )
+    return ok, msg
 
 
 def decide_beyin_backend(
@@ -328,7 +378,14 @@ def decide_beyin_backend(
     target_gguf = gguf_path if gguf_path is not None else resolve_gguf_path()
     resolved_llama = llama_cls if llama_cls is not None else _import_llama_cls()
     ollama_url, ollama_model = resolve_ollama_config()
-    check_fn = ollama_checker if ollama_checker is not None else check_ollama_available
+    env_ollama_model = os.environ.get("NUVIS_OLLAMA_MODEL", "").strip() or None
+
+    def _probe_ollama() -> tuple[bool, str, str]:
+        if ollama_checker is not None:
+            ok, msg = ollama_checker(ollama_url, ollama_model)
+            return ok, ollama_model, msg
+        ok, chosen, msg = find_available_ollama_model(ollama_url, env_ollama_model)
+        return ok, (chosen or ollama_model), msg
 
     if pref == "transformers":
         return ("transformers", resolve_beyin_adapter_dir()[0], "NUVIS_BEYIN_BACKEND=transformers")
@@ -343,9 +400,9 @@ def decide_beyin_backend(
         )
 
     if pref == "ollama":
-        ok, ollama_msg = check_fn(ollama_url, ollama_model)
+        ok, chosen_model, ollama_msg = _probe_ollama()
         if ok:
-            return ("ollama", f"{ollama_url}|{ollama_model}", f"NUVIS_BEYIN_BACKEND=ollama ({ollama_msg})")
+            return ("ollama", f"{ollama_url}|{chosen_model}", f"NUVIS_BEYIN_BACKEND=ollama ({ollama_msg})")
         return (
             "transformers",
             resolve_beyin_adapter_dir()[0],
@@ -356,9 +413,9 @@ def decide_beyin_backend(
     if target_gguf.is_file() and resolved_llama is not None:
         return ("gguf", target_gguf, "GGUF dosyası ve llama_cpp mevcut")
 
-    ok, ollama_msg = check_fn(ollama_url, ollama_model)
+    ok, chosen_model, ollama_msg = _probe_ollama()
     if ok:
-        return ("ollama", f"{ollama_url}|{ollama_model}", ollama_msg)
+        return ("ollama", f"{ollama_url}|{chosen_model}", ollama_msg)
 
     if not target_gguf.is_file() and resolved_llama is None:
         gguf_reason = f"GGUF dosyası bulunamadı ({target_gguf.name}) ve llama_cpp kurulu değil"
@@ -417,7 +474,7 @@ def format_qwen_chat_prompt(
 
 
 def resolve_repeat_penalty() -> float:
-    """NUVIS_REPEAT_PENALTY ortam değişkenini veya varsayılan BEYIN_REPETITION_PENALTY değerini döndürür."""
+    """GGUF/Ollama için NUVIS_REPEAT_PENALTY ortam değişkenini veya varsayılan 1.0 değerini döndürür."""
     env_val = os.environ.get("NUVIS_REPEAT_PENALTY", "").strip()
     if env_val:
         try:
@@ -426,7 +483,7 @@ def resolve_repeat_penalty() -> float:
                 return parsed
         except ValueError:
             pass
-    return BEYIN_REPETITION_PENALTY
+    return BEYIN_GGUF_OLLAMA_REPEAT_PENALTY
 
 
 def compute_dynamic_max_new_tokens(input_tokens: int) -> int:
@@ -602,7 +659,7 @@ class GGUFBeyinBackend(BeyinBackend):
 
 
 class OllamaBeyinBackend(BeyinBackend):
-    """Yerel Ollama HTTP API'si üzerinden harici paketsiz Q4_K_M GGUF Beyin motoru."""
+    """Yerel Ollama HTTP API'si üzerinden harici paketsiz GGUF (Q8_0/Q4_K_M) Beyin motoru."""
 
     def __init__(
         self,
@@ -613,8 +670,10 @@ class OllamaBeyinBackend(BeyinBackend):
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.timeout = float(timeout)
-        self.name = f"Ollama ({model_name} Q4_K_M)"
-        self.description = f"{self.base_url} | {model_name} Q4_K_M"
+        display_model = model_name[:-7] if model_name.endswith(":latest") else model_name
+        quant_tag = _ollama_quant_label(display_model)
+        self.name = f"Ollama ({display_model} {quant_tag})"
+        self.description = f"{self.base_url} | {display_model} {quant_tag}"
 
     def translate(
         self,
@@ -951,7 +1010,10 @@ def load_engines() -> None:
                 )
                 backend = None
     elif backend_kind == "ollama":
-        ollama_url, ollama_model = resolve_ollama_config()
+        if isinstance(target_path, str) and "|" in target_path:
+            ollama_url, ollama_model = target_path.split("|", 1)
+        else:
+            ollama_url, ollama_model = resolve_ollama_config()
         print(f"[2/3] Beyin (Ollama) bağlanıyor: {ollama_url} -> {ollama_model}", flush=True)
         try:
             backend = OllamaBeyinBackend(base_url=ollama_url, model_name=ollama_model)

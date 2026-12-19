@@ -20,6 +20,7 @@ benchmark_*.json
 Capa_Goz_TrOCR/
 Capa_Beyin_Qwen25_LoRA/
 Capa_Beyin_Qwen25_LoRA_v2/
+Capa_Beyin_Qwen25_Merged_v2/
 merged_beyin_model/
 release_assets/
 *.zip

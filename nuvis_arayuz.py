@@ -61,7 +61,10 @@ GOZ_MODEL_DIR = BASE_DIR / "Capa_Goz_TrOCR" / "final_model"
 BEYIN_ADAPTER_V1_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
 BEYIN_ADAPTER_V2_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "final_adapter"
 BEYIN_ADAPTER_DIR = BEYIN_ADAPTER_V2_DIR
-BEYIN_GGUF_DEFAULT_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "nuvis_beyin_q4_k_m.gguf"
+BEYIN_GGUF_V2_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2" / "nuvis_beyin_q4_k_m.gguf"
+BEYIN_GGUF_ROOT_PATH = BASE_DIR / "nuvis_beyin_q4_k_m.gguf"
+BEYIN_GGUF_V1_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "nuvis_beyin_q4_k_m.gguf"
+BEYIN_GGUF_DEFAULT_PATH = BEYIN_GGUF_V2_PATH
 BEYIN_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 BEYIN_STOP_TOKENS: tuple[str, ...] = ("<|im_end|>", "<|endoftext|>")
 BEYIN_REPETITION_PENALTY = 1.05
@@ -243,12 +246,15 @@ def resolve_beyin_adapter_dir(
 
 
 def resolve_gguf_path() -> Path:
-    """NUVIS_GGUF_PATH ortam değişkenini veya varsayılan GGUF model yolunu döndürür."""
+    """NUVIS_GGUF_PATH ortam değişkenini veya mevcut ilk GGUF model yolunu (v2 -> kök -> v1) döndürür."""
     env_val = os.environ.get("NUVIS_GGUF_PATH", "").strip()
-    if not env_val:
-        return BEYIN_GGUF_DEFAULT_PATH
-    candidate = Path(env_val)
-    return candidate if candidate.is_absolute() else (BASE_DIR / candidate)
+    if env_val:
+        candidate = Path(env_val)
+        return candidate if candidate.is_absolute() else (BASE_DIR / candidate)
+    for path in (BEYIN_GGUF_V2_PATH, BEYIN_GGUF_ROOT_PATH, BEYIN_GGUF_V1_PATH):
+        if path.is_file():
+            return path
+    return BEYIN_GGUF_DEFAULT_PATH
 
 
 def _import_llama_cls() -> Any | None:
@@ -444,7 +450,14 @@ class GGUFBeyinBackend(BeyinBackend):
 
     def __init__(self, gguf_path: Path, has_cuda: bool, llama_cls: Any) -> None:
         self.gguf_path = gguf_path
-        n_gpu_layers = -1 if has_cuda else 0
+        env_layers = os.environ.get("NUVIS_GGUF_GPU_LAYERS", "").strip()
+        if env_layers:
+            try:
+                n_gpu_layers = int(env_layers)
+            except ValueError:
+                n_gpu_layers = -1 if has_cuda else 0
+        else:
+            n_gpu_layers = -1 if has_cuda else 0
         n_threads = max(1, min(8, os.cpu_count() or 4))
         self.llm: Any = llama_cls(
             model_path=str(gguf_path),
@@ -453,7 +466,7 @@ class GGUFBeyinBackend(BeyinBackend):
             n_threads=n_threads,
             verbose=False,
         )
-        accel = "CUDA GPU" if has_cuda else f"CPU ({n_threads} thread)"
+        accel = "CUDA GPU" if n_gpu_layers != 0 else f"CPU ({n_threads} thread)"
         self.description = f"{gguf_path.name} ({accel})"
 
     def translate(

@@ -231,6 +231,27 @@ python test_sozluk_rag.py
 
 ---
 
-## ⚖️ Lisans
+## ⚖️ Lisans, Atıflar ve Kullanım Koşulları
 
-Bu proje [MIT Lisansı](LICENSE) kapsamında açık kaynak olarak lisanslanmıştır.
+### Kaynak Kod Lisansı
+Bu depodaki tüm uygulama, eğitim, değerlendirme ve yardımcı betiklerin kaynak kodları [MIT Lisansı](LICENSE) (`Copyright (c) 2026 Nüvis`) kapsamında açık kaynak olarak lisanslanmıştır.
+
+### Model Ağırlıkları Lisans Ayrımı (`EnsarKycn/nuvis-v1-models`)
+Paylaşılan eğitilmiş model ağırlıkları kaynak kod lisansından **ayrıdır** ve türetildikleri taban modellerin kendi lisans koşullarına tabidir:
+
+| Model Bileşeni | Klasör | Taban Model | Lisans | Kullanım Kapsamı |
+| :--- | :--- | :--- | :--- | :--- |
+| **Göz (OCR)** | `models/ocr/` | [`microsoft/trocr-base-stage1`](https://huggingface.co/microsoft/trocr-base-stage1) | **MIT Lisansı** | Genel kullanım (taban model lisansı kapsamında) |
+| **Beyin v2 (Çeviri)** | `models/gguf/`, `models/lora/` | [`Qwen/Qwen2.5-3B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct) | **Qwen Research License Agreement** | Yalnızca **araştırma ve ticari olmayan** kullanım |
+
+> **Built with Qwen:** Nüvis Beyin v2 modeli, [`Qwen/Qwen2.5-3B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct) taban modeli üzerine QLoRA ile ince ayar yapılarak ve GGUF (`Q8_0` / `Q4_K_M`) biçiminde niceleme uygulanarak oluşturulmuştur. Ticari kullanım için Qwen'in resmî lisans koşullarının ayrıca incelenmesi gerekir.
+
+### Veri Setleri ve Sözlük Atıfları
+* **Göz (OCR) Eğitim Verisi (`Goz_Egitim_Seti/`, 8.016 gerçek matbu satır):**
+  * [`OttomanNLP/Akis-Ottoman-Dataset`](https://huggingface.co/datasets/OttomanNLP/Akis-Ottoman-Dataset)
+  * [`asparius/ottoman-ocr-8k`](https://huggingface.co/datasets/asparius/ottoman-ocr-8k)
+* **Beyin Çeviri Çiftleri:** Yukarıdaki gerçek Osmanlıca satırlardan `sentetik_veri_uretimi.py` (Gemini API) ile üretilen paralel çeviri çiftleri ve `veri_hazirla_v2.py` ile eklenen OCR gürültüsü + sözlük RAG bağlamı.
+* **Osmanlıca–Türkçe Sözlük (`osmanlica_turkce_sozluk.json`, 9.965 madde):** PDF OCR çıktısından derlenmiş yerel JSON sözlük *(özgün kaynak eser/yazar ve lisans atfı depo sahibi tarafından eklenecektir)*.
+
+### Sorumluluk Reddi
+Bu proje ve paylaşılan model ağırlıkları yalnızca **akademik, araştırma ve ticari olmayan** amaçlarla **"olduğu gibi" (as-is)** sunulmaktadır. Tarihî belge okumaları ve modern Türkçe çeviriler için doğruluk garantisi verilmez. Üçüncü taraf taban model ve veri setlerinin lisans koşullarına uymak kullanıcının sorumluluğundadır.

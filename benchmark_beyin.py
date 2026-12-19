@@ -18,6 +18,7 @@ import json
 import sys
 import time
 import types
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +29,6 @@ if "transformers.dependency_versions_check" not in sys.modules:
     sys.modules["transformers.dependency_versions_check"] = _dep_dummy
 
 import sacrebleu
-import torch
-from peft import PeftModel
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_TRAIN_FILE = BASE_DIR / "beyin_train.jsonl"
@@ -38,6 +36,8 @@ DEFAULT_VAL_FILE = BASE_DIR / "beyin_val.jsonl"
 DEFAULT_ADAPTER_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
 DEFAULT_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 DEFAULT_OUTPUT = BASE_DIR / "benchmark_results_v1.json"
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+STOP_TOKENS: tuple[str, ...] = ("<|im_end|>", "<|endoftext|>")
 SENTENCE_PREFIX = "Latin Osmanlıca Metin:"
 V1_SYSTEM_PROMPT = (
     "Sen Osmanlıca metinleri bağlamına uygun şekilde günümüz modern Türkçesine "
@@ -97,7 +97,83 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Referans Sözlük ve v2 ön eklerini soyarak hem system hem user mesajını v1 beyin_val.jsonl şablonuna çevirir.",
     )
+    parser.add_argument(
+        "--ollama-model",
+        type=str,
+        default=None,
+        help="Verilirse PyTorch/PEFT yerine belirtilen Ollama modeli (örn. nuvis-beyin-v2, nuvis-beyin-v2-q8) değerlendirilir.",
+    )
+    parser.add_argument(
+        "--ollama-url",
+        type=str,
+        default=DEFAULT_OLLAMA_URL,
+        help=f"Ollama API taban adresi (varsayılan: {DEFAULT_OLLAMA_URL})",
+    )
+    parser.add_argument(
+        "--repeat-penalty",
+        type=float,
+        default=1.0,
+        help="Ollama repeat_penalty değeri (varsayılan: 1.0; 1.0 vs 1.05 kıyaslaması için).",
+    )
     return parser.parse_args()
+
+
+def format_qwen_chatml(prompt_msgs: list[dict[str, Any]]) -> str:
+    """nuvis_arayuz.py ile birebir aynı ham Qwen2.5 ChatML istemini üretir."""
+    sys_msg = str(prompt_msgs[0].get("content", "")) if prompt_msgs else ""
+    usr_msg = str(prompt_msgs[1].get("content", "")) if len(prompt_msgs) > 1 else ""
+    return (
+        f"<|im_start|>system\n{sys_msg}<|im_end|>\n"
+        f"<|im_start|>user\n{usr_msg}<|im_end|>\n"
+        f"<|im_start|>assistant\n"
+    )
+
+
+def clean_output(raw_text: str) -> str:
+    """Model çıktısındaki durma tokenlarını ve kenar boşluklarını temizler."""
+    cleaned = raw_text
+    cut_pos = len(cleaned)
+    for stop_tok in STOP_TOKENS:
+        idx = cleaned.find(stop_tok)
+        if idx != -1 and idx < cut_pos:
+            cut_pos = idx
+    return cleaned[:cut_pos].strip()
+
+
+def generate_ollama_prediction(
+    ollama_url: str,
+    model_name: str,
+    prompt_msgs: list[dict[str, Any]],
+    max_new_tokens: int,
+    repeat_penalty: float,
+    timeout: float = 120.0,
+) -> str:
+    """Yerel Ollama /api/generate uç noktasına ham ChatML istemiyle deterministik istek gönderir."""
+    prompt_str = format_qwen_chatml(prompt_msgs)
+    body = {
+        "model": model_name,
+        "prompt": prompt_str,
+        "raw": True,
+        "stream": False,
+        "keep_alive": "15m",
+        "options": {
+            "temperature": 0.0,
+            "repeat_penalty": float(repeat_penalty),
+            "num_ctx": 2048,
+            "num_predict": int(max_new_tokens),
+            "stop": list(STOP_TOKENS),
+        },
+    }
+    url = f"{ollama_url.rstrip('/')}/api/generate"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    return clean_output(str(payload.get("response", "")))
 
 
 def classify_record(user_content: str) -> str:
@@ -171,6 +247,10 @@ def compute_dataset_distribution(path: Path) -> dict[str, Any]:
 
 def load_model(base_model_name: str, adapter_dir: Path) -> tuple[Any, Any, str]:
     """Temel Qwen2.5 modelini ve eğitilmiş LoRA adaptörünü sol-dolgulu toplu çıkarım için yükler."""
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
     if not adapter_dir.exists():
         raise FileNotFoundError(f"Adaptör klasörü bulunamadı: {adapter_dir}")
 
@@ -226,6 +306,8 @@ def generate_batch_predictions(
     max_new_tokens: int,
 ) -> list[str]:
     """Bir batch doğrulama kaydı için padding_side='left' ve attention_mask ile tahmin üretir."""
+    import torch
+
     prompt_strs = [
         str(
             tokenizer.apply_chat_template(
@@ -272,6 +354,8 @@ def main() -> None:
         raise ValueError("--batch-size pozitif bir tam sayı olmalıdır.")
     if args.limit is not None and args.limit <= 0:
         raise ValueError("--limit pozitif bir tam sayı olmalıdır.")
+    if args.repeat_penalty <= 0:
+        raise ValueError("--repeat-penalty pozitif bir sayı olmalıdır.")
     if not args.val_file.exists():
         raise FileNotFoundError(f"Doğrulama dosyası bulunamadı: {args.val_file}")
 
@@ -325,31 +409,41 @@ def main() -> None:
     if not valid_items:
         raise ValueError("Değerlendirilecek geçerli kayıt bulunamadı.")
 
+    use_ollama = bool(args.ollama_model and args.ollama_model.strip())
+    ollama_model = args.ollama_model.strip() if use_ollama else None
+    backend_label = "ollama" if use_ollama else "transformers"
+
     print("-" * 72, flush=True)
-    print(
-        f"Beyin Değerlendirme Başlıyor | Örnek: {len(valid_items)} | "
-        f"Batch Size: {args.batch_size} | Adaptör: {args.adapter_dir} | "
-        f"strip_rag={args.strip_rag} | v1_format={args.v1_format}",
-        flush=True,
-    )
+    if use_ollama and ollama_model is not None:
+        print(
+            f"Beyin Değerlendirme Başlıyor [Ollama] | Örnek: {len(valid_items)} | "
+            f"Model: {ollama_model} | URL: {args.ollama_url} | "
+            f"repeat_penalty={args.repeat_penalty} | strip_rag={args.strip_rag} | v1_format={args.v1_format}",
+            flush=True,
+        )
+    else:
+        print(
+            f"Beyin Değerlendirme Başlıyor [Transformers/PEFT] | Örnek: {len(valid_items)} | "
+            f"Batch Size: {args.batch_size} | Adaptör: {args.adapter_dir} | "
+            f"strip_rag={args.strip_rag} | v1_format={args.v1_format}",
+            flush=True,
+        )
     t0 = time.time()
-    tokenizer, model, device = load_model(args.base_model, args.adapter_dir)
 
     records: list[dict[str, Any]] = []
     predictions: list[str] = []
     references: list[str] = []
 
     total_items = len(valid_items)
-    for start in range(0, total_items, args.batch_size):
-        batch = valid_items[start : start + args.batch_size]
-        batch_preds = generate_batch_predictions(
-            tokenizer,
-            model,
-            device,
-            [item["prompt_msgs"] for item in batch],
-            args.max_new_tokens,
-        )
-        for item, prediction in zip(batch, batch_preds):
+    if use_ollama and ollama_model is not None:
+        for idx_i, item in enumerate(valid_items, start=1):
+            prediction = generate_ollama_prediction(
+                ollama_url=args.ollama_url,
+                model_name=ollama_model,
+                prompt_msgs=item["prompt_msgs"],
+                max_new_tokens=args.max_new_tokens,
+                repeat_penalty=args.repeat_penalty,
+            )
             reference = item["reference"]
             sent_chrf = float(
                 sacrebleu.sentence_chrf(prediction, [reference], word_order=2).score
@@ -368,10 +462,43 @@ def main() -> None:
                     "bleu": round(sent_bleu, 2),
                 }
             )
-        done = min(start + len(batch), total_items)
-        print(f"  İlerleme: {done}/{total_items}", flush=True)
+            if idx_i % 10 == 0 or idx_i == total_items:
+                print(f"  İlerleme: {idx_i}/{total_items}", flush=True)
+    else:
+        tokenizer, model, device = load_model(args.base_model, args.adapter_dir)
+        for start in range(0, total_items, args.batch_size):
+            batch = valid_items[start : start + args.batch_size]
+            batch_preds = generate_batch_predictions(
+                tokenizer,
+                model,
+                device,
+                [item["prompt_msgs"] for item in batch],
+                args.max_new_tokens,
+            )
+            for item, prediction in zip(batch, batch_preds):
+                reference = item["reference"]
+                sent_chrf = float(
+                    sacrebleu.sentence_chrf(prediction, [reference], word_order=2).score
+                )
+                sent_bleu = float(sacrebleu.sentence_bleu(prediction, [reference]).score)
+                predictions.append(prediction)
+                references.append(reference)
+                records.append(
+                    {
+                        "index": item["index"],
+                        "type": item["type"],
+                        "input": item["input"],
+                        "reference": reference,
+                        "prediction": prediction,
+                        "chrf_pp": round(sent_chrf, 2),
+                        "bleu": round(sent_bleu, 2),
+                    }
+                )
+            done = min(start + len(batch), total_items)
+            print(f"  İlerleme: {done}/{total_items}", flush=True)
 
     elapsed_sec = round(time.time() - t0, 2)
+    avg_ms_per_sample = round(1000.0 * elapsed_sec / max(1, len(records)), 2)
     overall_metrics = compute_corpus_metrics(predictions, references)
 
     by_type: dict[str, dict[str, Any]] = {}
@@ -394,16 +521,21 @@ def main() -> None:
     )[:10]
 
     report = {
+        "backend": backend_label,
         "dataset_distribution": dataset_distribution,
-        "model": args.base_model,
-        "adapter": str(args.adapter_dir),
+        "model": ollama_model if use_ollama else args.base_model,
+        "adapter": None if use_ollama else str(args.adapter_dir),
+        "ollama_model": ollama_model,
+        "ollama_url": args.ollama_url if use_ollama else None,
+        "repeat_penalty": float(args.repeat_penalty) if use_ollama else 1.1,
         "val_file": str(args.val_file),
         "evaluated_count": len(records),
         "limit": args.limit,
-        "batch_size": args.batch_size,
+        "batch_size": 1 if use_ollama else args.batch_size,
         "strip_rag": bool(args.strip_rag),
         "v1_format": bool(args.v1_format),
         "elapsed_sec": elapsed_sec,
+        "avg_ms_per_sample": avg_ms_per_sample,
         "sacrebleu_version": sacrebleu.__version__,
         "metrics": overall_metrics,
         "by_type": by_type,
@@ -419,7 +551,11 @@ def main() -> None:
     )
 
     print("-" * 72, flush=True)
-    print(f"Değerlendirilen Kayıt : {len(records)} | Süre: {elapsed_sec} sn", flush=True)
+    print(
+        f"Değerlendirilen Kayıt : {len(records)} | Süre: {elapsed_sec} sn "
+        f"| Ortalama Hız: {avg_ms_per_sample:.1f} ms/örnek",
+        flush=True,
+    )
     print(
         f"Genel Skorlar         : chrF++ = {overall_metrics['chrf_pp']:.2f} | BLEU = {overall_metrics['bleu']:.2f}",
         flush=True,

@@ -416,6 +416,19 @@ def format_qwen_chat_prompt(
     )
 
 
+def resolve_repeat_penalty() -> float:
+    """NUVIS_REPEAT_PENALTY ortam değişkenini veya varsayılan BEYIN_REPETITION_PENALTY değerini döndürür."""
+    env_val = os.environ.get("NUVIS_REPEAT_PENALTY", "").strip()
+    if env_val:
+        try:
+            parsed = float(env_val)
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            pass
+    return BEYIN_REPETITION_PENALTY
+
+
 def compute_dynamic_max_new_tokens(input_tokens: int) -> int:
     """Girdi token uzunluğuna göre kesilmeyi önleyen dinamik üst sınır hesaplar."""
     return min(BEYIN_MAX_NEW_TOKENS, max(BEYIN_MIN_NEW_TOKENS, int(input_tokens * 1.5)))
@@ -580,7 +593,7 @@ class GGUFBeyinBackend(BeyinBackend):
             prompt_str,
             max_tokens=max_toks,
             temperature=0.0,
-            repeat_penalty=BEYIN_REPETITION_PENALTY,
+            repeat_penalty=resolve_repeat_penalty(),
             stop=list(BEYIN_STOP_TOKENS),
             echo=False,
         )
@@ -628,7 +641,7 @@ class OllamaBeyinBackend(BeyinBackend):
             "keep_alive": "15m",
             "options": {
                 "temperature": 0.0,
-                "repeat_penalty": BEYIN_REPETITION_PENALTY,
+                "repeat_penalty": resolve_repeat_penalty(),
                 "num_ctx": 2048,
                 "num_predict": num_predict,
                 "stop": list(BEYIN_STOP_TOKENS),

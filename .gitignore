@@ -25,6 +25,7 @@ merged_beyin_model/
 release_assets/
 _gguf_tools/
 Modelfile.*
+!Modelfile.*.example
 *.zip
 *.gguf
 *.safetensors

@@ -1779,7 +1779,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </div>
   <div class="status-pills">
-    <div class="pill"><span class="beta-badge">BETA</span> <strong>Test Sürümü</strong></div>
+    <div class="pill"><span class="beta-badge">v1.0.0</span> <strong>Kararlı Sürüm</strong></div>
     <div class="pill" id="backendPill" style="display:none"><strong>Beyin:</strong> <span id="backendName"></span></div>
     <div class="pill"><strong>Sözlük Kapsamı:</strong> <span id="dictCount">9.965</span> Kelime</div>
   </div>
@@ -1787,9 +1787,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
 <div class="container">
   <div class="beta-banner">
-    <span class="beta-banner-icon">🧪</span>
+    <span class="beta-banner-icon">ℹ️</span>
     <div>
-      <strong>Sistem Geliştirme ve Test Aşamasındadır:</strong> Çıktılar araştırma amaçlı üretilmektedir. Belgenin matbu netliği, yıpranma durumu ve çözünürlüğe bağlı olarak okuma ve çeviri farklılıkları oluşabilir.
+      <strong>Araştırma ve Doğruluk Bilgilendirmesi:</strong> Çıktılar araştırma amaçlı üretilmektedir. Belgenin matbu netliği, yıpranma durumu ve çözünürlüğe bağlı olarak okuma ve çeviri farklılıkları oluşabilir.
     </div>
   </div>
 

@@ -15,3 +15,7 @@ huggingface-hub>=0.28.0,<2.0
 numpy>=1.26.0
 sacrebleu>=2.4.0
 rapidfuzz>=3.0.0
+safetensors>=0.4.3
+
+# Opsiyonel (doğrudan GGUF çıkarımı için; kurulu değilse Ollama veya Transformers/PEFT kullanılır):
+# llama-cpp-python>=0.3.0

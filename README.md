@@ -7,10 +7,10 @@
 
 [![Version](https://img.shields.io/badge/version-1.0.0-E85D4A.svg?style=flat-square)](https://github.com/kycn-creator/nuvis)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blueviolet?style=flat-square&logo=python)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com)
-[![TrOCR](https://img.shields.io/badge/OCR-TrOCR--Stage1-orange?style=flat-square)](https://huggingface.co/microsoft/trocr-base-stage1)
-[![Qwen2.5](https://img.shields.io/badge/LLM-Qwen2.5--3B--Instruct%20(QLoRA)-brightgreen?style=flat-square)](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blueviolet?style=flat-square&logo=python)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com)
+[![TrOCR](https://img.shields.io/badge/OCR-TrOCR%20FP16%20%2B%20KV%20Cache-orange?style=flat-square)](https://huggingface.co/microsoft/trocr-base-stage1)
+[![Qwen2.5](https://img.shields.io/badge/LLM-Qwen2.5--3B--Instruct%20LoRA%20%2F%20GGUF-brightgreen?style=flat-square)](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)
 
 </div>
 
@@ -18,55 +18,82 @@
 
 ## 🏛️ Nüvis Nedir?
 
-Adını Osmanlı saray tarihçisi ve yazıcısı **Vakanüvis** geleneğinden alan **Nüvis**, matbu Osmanlıca gazete, dergi ve kitap sayfalarını görselden okuyup bağlamına uygun şekilde günümüz modern Türkçesine çeviren iki aşamalı bir yapay zekâ platformudur.
+Adını Osmanlı saray tarihçisi ve yazıcısı **Vakanüvis** geleneğinden alan **Nüvis**, matbu Osmanlıca gazete, dergi ve kitap sayfalarını görselden okuyup bağlamına uygun şekilde günümüz modern Türkçesine çeviren, yerel çalışan uçtan uca bir yapay zekâ platformudur.
 
-Sistem, görme ve anlama görevlerini iki uzman modele ayırır:
-1. **Göz (OCR):** Yatay aynalama (horizontal mirroring) tekniğiyle eğitilmiş, matbu Osmanlıca satırları Latin alfabesine aktaran `microsoft/trocr-base-stage1` modeli.
-2. **Beyin (Çeviri & Anlamlandırma):** 17.066 tarihî çeviri kaydı ve 9.965 maddelik sözlükle eğitilmiş `Qwen2.5-3B-Instruct` 4-bit NF4 QLoRA modeli.
+`v1.0.0` sürümü üç aşamalı bir hat kullanır:
+1. **Göz (`Capa_Goz_TrOCR`) + Dilimleyici v2 (`dilimleyici_v2.py`):** Eğrilik düzeltme, siyah kenar kırpma, sağdan sola çok sütunlu ayırma ve `auto` modda yatay bant destekli satır tespiti; CUDA'da native **FP16**, **`use_cache=True`**, `torch.inference_mode()` ve toplu okuma (`batch_size=8`).
+2. **Sözlük RAG (`sozluk_rag.py` / `OsmanlicaSozlukRAG`):** 9.965 maddelik Osmanlıca–Türkçe sözlük üzerinde tam/ek-soyma eşleşmeleri, modern Türkçe koruma filtresi ve harici paket gerektirmeyen standart kütüphaneli **Damerau-Levenshtein / SymSpell Fuzzy RAG** yedek katmanı (`0.15 ms/cümle`).
+3. **Beyin v2 (`Qwen2.5-3B-Instruct` LoRA / GGUF):** OCR gürültüsüne dayanıklı, sözlük-RAG destekli çeviri modeli. Otomatik öncelikli motor yönlendirmesi: **`GGUF (llama-cpp-python) → Ollama (Q8_0 → Q4_K_M) → Transformers/PEFT (4-bit NF4)`**.
 
 ---
 
 ## 🏗️ Mimari Şema
 
 ```
-                             [Matbu Osmanlıca Belge]
-                                        │
-                                        ▼
-                  ┌───────────────────────────────────────────┐
-                  │   OpenCV Akıllı Satır Dilimleyici         │
-                  │   (Yatay Projeksiyon + Morfolojik Filtre) │
-                  └─────────────────────┬─────────────────────┘
-                                        │  Satır Görselleri
-                                        ▼
-                  ┌───────────────────────────────────────────┐
-                  │   GÖZ — TrOCR OCR Modeli                  │
-                  │   • ViT Encoder + TrOCR Decoder           │
-                  │   • Yatay Aynalama (Mirroring) Hizalaması │
-                  │   • 225.7M Parametre                      │
-                  │   • Harf Doğruluğu: %87.83 (CER: %12.17 | WER: %39.85)  │
-                  └─────────────────────┬─────────────────────┘
-                                        │  Latin Transkripsiyon
-                                        ▼
-                  ┌───────────────────────────────────────────┐
-                  │   BEYİN — Qwen2.5 QLoRA                   │
-                  │   • Qwen2.5-3B-Instruct (4-Bit NF4 LoRA)  │
-                  │   • 17.066 Eğitim / 897 Doğrulama Kaydı   │
-                  │   • 9.965 Maddelik Osmanlıca Sözlük       │
-                  │   • Doğrulama Token Doğruluğu: %85.02     │
-                  └─────────────────────┬─────────────────────┘
-                                        │
-                                        ▼
-                       [Günümüz Modern Türkçesi Çevirisi]
+                           [Matbu Osmanlıca Belge]
+                                      │
+                                      ▼
+            ┌──────────────────────────────────────────────────┐
+            │  Dilimleyici v2 (dilimleyici_v2.py)              │
+            │  • Otomatik eğrilik düzeltme (deskew) & kırpma   │
+            │  • Auto yatay bant tespiti (enine geniş kupür)   │
+            │  • Çok sütunlu sayfalarda sağdan sola okuma      │
+            └─────────────────────────┬────────────────────────┘
+                                      │  Satır Görselleri
+                                      ▼
+            ┌──────────────────────────────────────────────────┐
+            │  1) GÖZ — Capa_Goz_TrOCR (225.7M Parametre)      │
+            │  • ViT Encoder + TrOCR Decoder + Yatay Aynalama  │
+            │  • CUDA Native FP16 + use_cache=True + Batch 8   │
+            │  • 8 galeri satırında 3.92x hızlanma, 8/8 eşleşme│
+            └─────────────────────────┬────────────────────────┘
+                                      │  Latin Transkripsiyon
+                                      ▼
+            ┌──────────────────────────────────────────────────┐
+            │  2) SÖZLÜK RAG — OsmanlicaSozlukRAG              │
+            │  • 9.965 maddelik sözlük + güvenli ek soyma      │
+            │  • Modern Türkçe koruma (RAG_SKIP_MODERN_WORDS)  │
+            │  • Standart kütüphaneli SymSpell Fuzzy RAG       │
+            │  • Ortalama 0.15 ms/cümle (OCR hatası kurtarma)  │
+            └─────────────────────────┬────────────────────────┘
+                                      │  Bağlam + Referans Sözlük
+                                      ▼
+            ┌──────────────────────────────────────────────────┐
+            │  3) BEYİN v2 — Qwen2.5-3B-Instruct (LoRA / GGUF) │
+            │  • Öncelik: GGUF → Ollama (Q8_0→Q4_K_M) → PEFT   │
+            │  • Deterministik (temp=0, repeat_penalty=1.0)    │
+            │  • Q8_0 (varsayılan): chrF++ 75.46 | BLEU 61.07  │
+            └─────────────────────────┬────────────────────────┘
+                                      │
+                                      ▼
+                     [Günümüz Modern Türkçesi Çevirisi]
 ```
 
 ---
 
-## 🚀 Başarı Metrikleri
+## 📊 Doğrulanmış Benchmark ve Performans Sonuçları
 
-| Bileşen | Mimari / Yöntem | Doğruluk | Hata / Kayıp (Loss) |
-| :--- | :--- | :---: | :---: |
-| **Göz (OCR)** | `microsoft/trocr-base-stage1` + Yatay Aynalama | **%87.83 Harf Doğruluğu** (Kelime: %60.15) | CER: %12.17 &bull; WER: %39.85 &bull; Eval Loss: 0.6524 |
-| **Beyin (Çeviri)** | `Qwen2.5-3B-Instruct` (4-Bit NF4 QLoRA) | **%85.02 Token Doğruluğu** | Eval Loss: 0.7590 &bull; Train Loss: 0.6784 |
+Aşağıdaki tüm ölçümler repodaki gerçek değerlendirme dosyalarından alınmıştır.
+
+### Beyin v2 — 399 Örneklik Temiz Validasyon (`beyin_val_v2_clean.jsonl`)
+
+| Motor / Kuantizasyon | Kaynak Dosya | chrF++ | BLEU | Toplam Süre | Hız |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Transformers / PEFT (4-bit NF4)** | `benchmark_v2_clean.json` | `70.44` | `52.94` | `1033.68 sn` | ~`2590.7 ms/örnek` |
+| **Ollama `Q4_K_M` (`rp=1.0`)** | `benchmark_q4_rp10.json` | `74.62` | `60.01` | `104.29 sn` | **`261.4 ms/örnek`** |
+| **Ollama `Q8_0` (`rp=1.0`, varsayılan)** | `benchmark_q8_rp10.json` | **`75.46`** | **`61.07`** | `132.68 sn` | **`332.5 ms/örnek`** (**7.8x hızlanma**) |
+
+* **RAG Katkısı (Temiz Set, PEFT v2):** RAG'sız `benchmark_v2_clean_norag.json` (`chrF++ 68.15` / `BLEU 50.92`) → RAG'lı `benchmark_v2_clean.json` (`chrF++ 70.44` / `BLEU 52.94`, **`+2.29 chrF++` / `+2.02 BLEU`**).
+* **OCR Gürültülü Set Kazanımı (`beyin_val_v2_noisy.jsonl`, 399 örnek):** Beyin v1 `benchmark_v1_noisy.json` (`chrF++ 45.56` / `BLEU 20.09`) → Beyin v2 + RAG `benchmark_v2_noisy.json` (`chrF++ 51.35` / `BLEU 25.98`, **`+5.79 chrF++` / `+5.89 BLEU`**).
+
+### Göz (TrOCR) ve Uçtan Uca Hız
+
+| Ölçüm | Önceki | v1.0.0 | Sonuç |
+| :--- | :---: | :---: | :---: |
+| **Göz (TrOCR) — 8 galeri satırı** | `11.04 sn` (`FP32`, seq, `use_cache=False`) | **`2.82 sn`** (`FP16`, `batch_size=8`, `use_cache=True`) | **3.92x hızlanma**, **`8/8` birebir eşleşme** (`CER %10.71`, sıfır kayıp) |
+| **Uçtan uca 2 satırlı gazete kupürü** | `17.94 sn` | **`4.25 sn`** *(sıcak çağrı, `Otomatik` mod)* | **4.22x hızlanma** |
+| **Göz (TrOCR) — Genel doğrulama** | — | `%87.83` harf / `%60.15` kelime doğruluğu | `CER: %12.17` • `WER: %39.85` • `Eval Loss: 0.6524` |
+| **Fuzzy RAG (`test_sozluk_rag.py`)** | `36` yanlış pozitif (`rapidfuzz ≥ 88`) | **`10`** tetiklenme / 399 modern Türkçe cümle | **`0.150 ms/cümle`** |
 
 > **Veri Kaynakları Notu:**
 > - **Göz (OCR) verileri (`Goz_Egitim_Seti/`, 8.016 satır):** Sentetik değildir; Hugging Face üzerindeki gerçek matbu arşiv veri setlerinden (`OttomanNLP/Akis-Ottoman-Dataset` ve `asparius/ottoman-ocr-8k`) derlenmiştir.
@@ -78,45 +105,94 @@ Sistem, görme ve anlama görevlerini iki uzman modele ayırır:
 
 | Çalışma Modu | Donanım | Bellek (VRAM / RAM) | Not |
 | :--- | :--- | :---: | :--- |
-| **Önerilen (GPU)** | NVIDIA CUDA Destekli GPU | **≥ 4 GB VRAM** (~3.5 GB kullanım) | 4-bit NF4 QLoRA ile hızlı okuma ve çeviri |
-| **Yedek (CPU)** | Modern Çok Çekirdekli CPU | **≥ 12 GB RAM** | CUDA GPU yoksa otomatik CPU moduna geçer (daha yavaş çalışır) |
+| **Önerilen (GPU + Ollama Q8_0)** | NVIDIA CUDA Destekli GPU | **≥ 6 GB VRAM** | Göz FP16 + Ollama `nuvis-beyin-v2-q8` (`~3.1 GB` Q8_0 GGUF) |
+| **Dengeli (GPU + Ollama Q4_K_M)** | NVIDIA CUDA Destekli GPU | **≥ 4 GB VRAM** | Göz FP16 + Ollama `nuvis-beyin-v2` (`~1.8 GB` Q4_K_M GGUF) |
+| **Yedek (Transformers/PEFT)** | NVIDIA GPU veya CPU | **≥ 4 GB VRAM** / **≥ 12 GB RAM** | GGUF ve Ollama yoksa otomatik 4-bit NF4 LoRA fallback |
 
-* **Disk Alanı:** Eğitilmiş Göz (~1.5 GB) ve Beyin (~125 MB) ağırlıkları + temel Qwen2.5 modeli için en az **10 GB** boş alan önerilir.
-* **Otomatik Model İndirme:** `python app.py` ilk kez çalıştırıldığında, yerel diskte eksik olan eğitilmiş model ağırlıkları (`Capa_Goz_TrOCR/final_model` ve `Capa_Beyin_Qwen25_LoRA/final_adapter`) bu deponun **GitHub Releases (`v1.0.0`)** sekmesinden otomatik olarak indirilir ve çıkarılır.
+* **Disk Alanı:** Göz modeli (`~1.5 GB`), Beyin adaptör/GGUF ağırlıkları (`~125 MB` – `3.1 GB`) ve temel bağımlılıklar için en az **10 GB** boş alan önerilir.
 
 ---
 
-## 💻 Hızlı Başlangıç
+## 💻 Sıfırdan Kurulum ve Çalıştırma
 
-### 1. Depoyu Klonlayın
+### 1. Depoyu Klonlayın ve Sanal Ortam Kurun
 ```bash
 git clone https://github.com/kycn-creator/nuvis.git
 cd nuvis
-```
 
-### 2. Sanal Ortamı Kurun ve Bağımlılıkları Yükleyin
-```bash
 python -m venv venv
-.\venv\Scripts\activate
-
+.\venv\Scripts\activate      # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Web Arayüzünü Başlatın
+### 2. Model Dosyalarının Yerleşimi
+Model ağırlıkları boyutları nedeniyle Git deposunda tutulmaz; aşağıdaki yerel klasör yapısı beklenir:
+
+```
+nuvis/
+├── Capa_Goz_TrOCR/
+│   └── final_model/                    # config.json, model ağırlıkları, processor
+├── Capa_Beyin_Qwen25_LoRA/
+│   └── final_adapter/                  # v1 fallback (ilk çalıştırmada GitHub Releases'tan otomatik indirilebilir)
+└── Capa_Beyin_Qwen25_LoRA_v2/
+    ├── final_adapter/                  # v2 LoRA adaptörü (Transformers/PEFT modu için)
+    ├── nuvis_beyin_q8_0.gguf           # Önerilen Beyin v2 Q8_0 GGUF
+    └── nuvis_beyin_q4_k_m.gguf         # Hafif Beyin v2 Q4_K_M GGUF
+```
+
+* **Otomatik İndirme:** `python app.py` çalıştırıldığında `Capa_Goz_TrOCR/final_model` eksikse GitHub Releases (`v1.0.0`) üzerinden otomatik indirilir. GGUF/Ollama veya `Capa_Beyin_Qwen25_LoRA_v2/final_adapter` yoksa v1 adaptörü (`Capa_Beyin_Qwen25_LoRA/final_adapter`) fallback olarak indirilir.
+* **Kendi GGUF'ini Üretmek:** `Capa_Beyin_Qwen25_LoRA_v2/final_adapter` adaptörünü baz modelle birleştirmek için [merge_beyin_v2.py](merge_beyin_v2.py) betiğini kullanabilirsiniz (`python merge_beyin_v2.py --help`).
+
+### 3. Önerilen Hızlı Kurulum (Ollama — Q8_0 / Q4_K_M)
+[Ollama](https://ollama.com/) kuruluysa taşınabilir göreli yollu şablonları kullanarak modeli doğrudan kaydedin:
+
+```bash
+# Önerilen (Q8_0 — en yüksek kalite, varsayılan öncelik)
+ollama create nuvis-beyin-v2-q8 -f Modelfile.q8.example
+
+# Alternatif (Q4_K_M — daha düşük VRAM, en hızlı)
+ollama create nuvis-beyin-v2 -f Modelfile.q4.example
+```
+
+> Not: `Modelfile.q8.example` ve `Modelfile.q4.example` dosyaları göreli yol (`./Capa_Beyin_Qwen25_LoRA_v2/...`) kullanır ve üretim ayarlarını (`temperature 0`, `repeat_penalty 1.0`, `num_ctx 2048`) içerir.
+
+### 4. Uygulamayı Başlatın
 ```bash
 python app.py
 ```
 
-> **İlk Çalıştırma Notu:** Model ağırlıkları yerel klasörde yoksa otomatik olarak GitHub Releases (`v1.0.0`) üzerinden indirilir. İndirme tamamlandığında tarayıcınızdan **`http://localhost:8000`** adresini açabilirsiniz.
+Açılış terminalinde aktif Göz ayarları (`dtype`, `use_cache`, `batch_size`) ve seçilen Beyin motoru (`GGUF`, `Ollama` veya `Transformers/PEFT`) gösterilir. Tarayıcınızdan **`http://localhost:8000`** adresini açabilirsiniz.
 
 ---
 
-## 🖥️ Arayüz Özellikleri (v1.0.0)
+## 🔧 Ortam Değişkenleri
 
-* **1. Görselden Oku ve Çevir:** Matbu Osmanlıca gazete veya kitap sayfasını sürükleyip bırakın ya da `Ctrl + V` ile yapıştırın; Nüvis satırları ayırır, okur ve günümüz Türkçesine çevirir.
-* **2. Metin Çevirisi:** Transkripsiyon veya eski Türkçe metinleri doğrudan modern Türkçeye aktarın.
-* **3. Osmanlıca Sözlük:** 9.965 maddelik sözlük taraması ve yapay zekâ destekli bağlamsal kelime açıklaması.
-* **Hızlı Deneme Örnekleri:** Modelin eğitimde hiç görmediği doğrulama satırlarını tek tıkla test edin.
+| Değişken | Varsayılan | Açıklama |
+| :--- | :--- | :--- |
+| `NUVIS_BEYIN_BACKEND` | `auto` | Motor seçimi: `auto` (`GGUF → Ollama → Transformers/PEFT`), `gguf`, `ollama` veya `transformers` |
+| `NUVIS_OLLAMA_MODEL` | `nuvis-beyin-v2-q8` *(yoksa `nuvis-beyin-v2`)* | Kullanılacak Ollama model adını manuel belirler |
+| `NUVIS_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama sunucu adresi |
+| `NUVIS_GGUF_PATH` | `Capa_Beyin_Qwen25_LoRA_v2/nuvis_beyin_q8_0.gguf` *(ardından kök/Q4/v1)* | Doğrudan `llama-cpp-python` ile yüklenecek GGUF dosya yolu |
+| `NUVIS_REPEAT_PENALTY` | `1.0` | GGUF / Ollama tekrar cezası (`1.0` benchmark'ta en yüksek skoru verdi) |
+| `NUVIS_GOZ_BATCH_SIZE` | `8` | Çok satırlı belgelerde TrOCR toplu okuma (batch) boyutu |
+
+---
+
+## 🖥️ Arayüz Özellikleri (`v1.0.0`)
+
+* **1. Görselden Oku ve Çevir:** Matbu Osmanlıca gazete veya kitap görselini sürükleyip bırakın ya da `Ctrl + V` ile yapıştırın; **`v2` (çok sütunlu / otomatik düzeltme)** veya **`v1` (klasik)** dilimleyiciyi seçin; okunan her satırı yerinde düzenleyip yalnızca çeviriyi yeniden çalıştırın.
+* **2. Metin Çevirisi:** Latin harfli Osmanlıca metinleri Sözlük RAG + Beyin v2 hattıyla doğrudan modern Türkçeye aktarın.
+* **3. Osmanlıca Sözlük:** 9.965 maddelik deterministik (LLM'siz) sözlük araması; tam, diyakritik-normalize, ek-soyulmuş ve yakın öneri sonuçları.
+* **Hızlı Deneme Örnekleri:** Eğitimde hiç görülmemiş doğrulama satırlarıyla tek tıkla uçtan uca test yapın.
+
+---
+
+## ✅ Testleri Çalıştırma
+
+```bash
+python test_dilimleyici_v2.py
+python test_sozluk_rag.py
+```
 
 ---
 
@@ -124,21 +200,25 @@ python app.py
 
 ```
 ├── app.py                         # Nüvis v1.0.0 ana başlatıcı
-├── nuvis_arayuz.py                # FastAPI + Uvicorn web arayüzü ve API
-├── assets/
-│   └── logo.png                   # Nüvis marka logosu
+├── nuvis_arayuz.py                # FastAPI + Uvicorn web arayüzü, hibrit Beyin & OCR API
+├── dilimleyici_v2.py              # Eğrilik düzeltme, çok sütunlu ve auto yatay bant dilimleyici
+├── sozluk_rag.py                  # OsmanlicaSozlukRAG + standart kütüphaneli SymSpell Fuzzy RAG
+├── merge_beyin_v2.py              # Beyin v2 LoRA adaptör birleştirme betiği (FP16/BF16, CPU)
+├── merge_lora.py                  # Genel parametrik LoRA birleştirme betiği
+├── benchmark_beyin.py             # chrF++ / BLEU değerlendirme betiği (PEFT & Ollama)
+├── Modelfile.q8.example           # Taşınabilir Ollama Q8_0 şablonu (göreli yol)
+├── Modelfile.q4.example           # Taşınabilir Ollama Q4_K_M şablonu (göreli yol)
+├── test_dilimleyici_v2.py         # Dilimleyici v2 birim testleri
+├── test_sozluk_rag.py             # Sözlük RAG, hız ve yanlış-pozitif denetim testleri
 ├── osmanlica_turkce_sozluk.json   # 9.965 maddelik Osmanlıca-Türkçe sözlük
-├── sentetik_veri_uretimi.py       # Beyin çeviri çiftleri için sentetik metin üretim betiği (OCR görseli üretmez)
-├── veri_birlestirme.py            # Train / Validation veri seti bölücü
+├── assets/logo.png                # Nüvis marka logosu
 ├── goz_ocr_egitimi.py             # TrOCR OCR eğitim betiği
-├── beyin_lora_egitimi.py          # Qwen2.5 QLoRA eğitim betiği
-├── benchmark_beyin.py             # Beyin modeli chrF++ / BLEU değerlendirme betiği
-├── beyin_train.jsonl              # Beyin eğitim seti (17.066 kayıt)
-├── beyin_val.jsonl                # Beyin doğrulama seti (897 kayıt)
-├── Goz_Egitim_Seti/               # Gerçek arşiv OCR veri seti (Hugging Face Akis + Asparius, 8.016 satır)
+├── beyin_lora_egitimi_v2.py       # Qwen2.5 QLoRA v2 eğitim betiği
+├── veri_hazirla_v2.py             # Beyin v2 veri hazırlama (OCR gürültüsü + RAG)
+├── sentetik_veri_uretimi.py       # Beyin çeviri çiftleri için metin üretim betiği
 ├── requirements.txt               # Python bağımlılıkları
 ├── LICENSE                        # MIT Lisansı
-└── .gitignore                     # Git tarafından göz ardı edilecek dosyalar
+└── .gitignore                     # Git dışında tutulan ağırlık/geçici dosya kuralları
 ```
 
 ---

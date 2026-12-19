@@ -79,6 +79,7 @@ BEYIN_GGUF_OLLAMA_REPEAT_PENALTY = 1.0
 BEYIN_MIN_NEW_TOKENS = 128
 BEYIN_MAX_NEW_TOKENS = 512
 OCR_CONTEXT_MAX_CHARS = 500
+GOZ_BATCH_SIZE = max(1, int(os.environ.get("NUVIS_GOZ_BATCH_SIZE", "8")))
 VAL_JSONL = BASE_DIR / "Goz_Egitim_Seti" / "goz_val.jsonl"
 DATA_DIR = BASE_DIR / "Goz_Egitim_Seti"
 DICT_PATH = BASE_DIR / "osmanlica_turkce_sozluk.json"
@@ -102,6 +103,7 @@ app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="asse
 class EngineState:
     goz_processor: Any = None
     goz_model: Any = None
+    goz_dtype: torch.dtype = torch.float32
     beyin_tokenizer: Any = None
     beyin_model: Any = None
     beyin_backend: BeyinBackend | None = None
@@ -216,18 +218,40 @@ def segment_lines_opencv(pil_img: Image.Image) -> tuple[list[tuple[int, int, int
     return final_boxes, Image.fromarray(annotated)
 
 
+def goz_read_lines(
+    line_imgs: list[Image.Image], batch_size: int = GOZ_BATCH_SIZE
+) -> list[str]:
+    """Osmanlıca satır görsellerini yatay aynalayarak Göz (TrOCR) modeliyle toplu okur."""
+    assert state.goz_processor is not None and state.goz_model is not None
+    if not line_imgs:
+        return []
+
+    chunk_size = max(1, int(batch_size))
+    model_dtype = state.goz_dtype
+    results: list[str] = []
+    with torch.inference_mode():
+        for i in range(0, len(line_imgs), chunk_size):
+            mirrored_chunk = [
+                ImageOps.mirror(img.convert("RGB")) for img in line_imgs[i : i + chunk_size]
+            ]
+            pix = (
+                state.goz_processor(images=mirrored_chunk, return_tensors="pt")
+                .pixel_values.to(device=state.device, dtype=model_dtype)
+            )
+            gen_ids = state.goz_model.generate(
+                pix,
+                max_new_tokens=96,
+                num_beams=2,
+                use_cache=True,
+            )
+            decoded = state.goz_processor.batch_decode(gen_ids, skip_special_tokens=True)
+            results.extend(text.strip() for text in decoded)
+    return results
+
+
 def goz_read_line(line_img: Image.Image) -> str:
     """Tek bir Osmanlıca satır görselini yatay aynalayarak Göz (TrOCR) modeliyle okur."""
-    assert state.goz_processor is not None and state.goz_model is not None
-    gen_cfg = getattr(state.goz_model, "generation_config", None)
-    if gen_cfg is not None:
-        gen_cfg.max_length = None
-    mirrored = ImageOps.mirror(line_img.convert("RGB"))
-    pix = state.goz_processor(mirrored, return_tensors="pt").pixel_values.to(state.device)
-    with torch.no_grad():
-        gen_ids = state.goz_model.generate(pix, max_new_tokens=96, num_beams=2)
-    text = state.goz_processor.tokenizer.decode(gen_ids[0], skip_special_tokens=True).strip()
-    return text
+    return goz_read_lines([line_img], batch_size=1)[0]
 
 
 def resolve_beyin_adapter_dir(
@@ -975,6 +999,7 @@ def load_engines() -> None:
 
     # 1) GÖZ (TrOCR) Yükle
     print(f"[1/3] Göz (OCR) Modeli yükleniyor: {GOZ_MODEL_DIR}", flush=True)
+    goz_dtype = torch.float16 if has_cuda else torch.float32
     goz_processor: Any = TrOCRProcessor.from_pretrained(str(GOZ_MODEL_DIR))
     state.goz_processor = goz_processor
     goz_model: Any = VisionEncoderDecoderModel.from_pretrained(str(GOZ_MODEL_DIR))
@@ -982,12 +1007,26 @@ def load_engines() -> None:
     if hasattr(pos_emb, "weights"):
         pos_emb.weights = pos_emb.get_embedding(
             1024, pos_emb.embedding_dim, pos_emb.padding_idx
-        ).to(state.device)
-    goz_model.to(state.device)
+        ).to(device=state.device, dtype=goz_dtype)
+    goz_model.to(device=state.device, dtype=goz_dtype)
     goz_model.eval()
-    if getattr(goz_model, "generation_config", None) is not None:
-        goz_model.generation_config.max_length = None
+    goz_cfg = getattr(goz_model, "config", None)
+    if goz_cfg is not None:
+        goz_cfg.use_cache = True
+        dec_cfg = getattr(goz_cfg, "decoder", None)
+        if dec_cfg is not None:
+            dec_cfg.use_cache = True
+    goz_gen_cfg = getattr(goz_model, "generation_config", None)
+    if goz_gen_cfg is not None:
+        goz_gen_cfg.max_length = None
+        goz_gen_cfg.use_cache = True
+    state.goz_dtype = goz_dtype
     state.goz_model = goz_model
+    print(
+        f"      Göz hazır: device={state.device}, dtype={str(goz_dtype).replace('torch.', '')}, "
+        f"use_cache=True, batch_size={GOZ_BATCH_SIZE}",
+        flush=True,
+    )
 
     # 2) BEYİN (Hibrit: GGUF -> Ollama -> Transformers/PEFT) Yükle
     backend_kind, target_path, reason = decide_beyin_backend()
@@ -1140,7 +1179,7 @@ def get_samples() -> JSONResponse:
 
 @app.post("/api/ocr")
 def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
-    t0 = time.time()
+    t0 = time.perf_counter()
     pil_img = base64_to_pil(req.image_b64)
     w, h = pil_img.size
     chosen_slicer = (slicer or req.slicer or "v2").strip().lower()
@@ -1148,6 +1187,7 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
         chosen_slicer = "v2"
 
     # Dilimleyici seçimi: v1 (Klasik) veya v2 (Çok Sütunlu / Otomatik Düzeltme)
+    t_slice_start = time.perf_counter()
     if chosen_slicer == "v1":
         if req.mode == "single_line" or (req.mode == "auto" and (h < 180 or (w / max(1, h)) > 3.2)):
             boxes = [(0, 0, w, h)]
@@ -1172,11 +1212,16 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
         is_multiline = len(boxes) > 1
         column_count = res_v2.column_count
         skew_angle = res_v2.skew_angle
+    t_slice_ms = int(round((time.perf_counter() - t_slice_start) * 1000))
 
-    raw_ottoman_lines = [goz_read_line(crop) for crop in crops]
+    t_ocr_start = time.perf_counter()
+    raw_ottoman_lines = goz_read_lines(crops)
+    t_ocr_ms = int(round((time.perf_counter() - t_ocr_start) * 1000))
+
     unified_ottoman = join_ocr_lines_for_context(raw_ottoman_lines)
     context_blocks = split_context_blocks(unified_ottoman, max_chars=OCR_CONTEXT_MAX_CHARS)
 
+    t_beyin_start = time.perf_counter()
     translated_blocks: list[str] = []
     seen_hint_words: set[str] = set()
     page_rag_hints: list[dict[str, Any]] = []
@@ -1188,6 +1233,7 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
             if h["word"] not in seen_hint_words:
                 seen_hint_words.add(h["word"])
                 page_rag_hints.append(h)
+    t_beyin_ms = int(round((time.perf_counter() - t_beyin_start) * 1000))
 
     full_ottoman = "\n".join(raw_ottoman_lines)
     full_modern = "\n".join(translated_blocks)
@@ -1209,7 +1255,12 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
             line_info["ground_truth"] = req.ground_truth
         lines_out.append(line_info)
 
-    elapsed = round(time.time() - t0, 2)
+    elapsed = round(time.perf_counter() - t0, 2)
+    print(
+        f"[OCR] mod={req.mode}({len(crops)} satır) | dilimleme={t_slice_ms}ms | "
+        f"trOCR={t_ocr_ms}ms | beyin={t_beyin_ms}ms | toplam={elapsed:.2f}s",
+        flush=True,
+    )
     return JSONResponse(
         {
             "slicer": chosen_slicer,

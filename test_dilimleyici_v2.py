@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 from dilimleyici_v2 import segment_page_v2
@@ -152,21 +153,88 @@ def test_skewed_bordered_two_column_page() -> None:
 
 
 def test_force_full_page_override() -> None:
-    # Yüksekliği 160'tan küçük olduğu için varsayılan auto modda tek satır korunan
-    # fakat içinde 2 satır barındıran kısa/geniş bir görselde force_full_page=True kontrolü
+    # Yüksekliği 160'tan küçük olduğu için geometri olarak alçak olsa da
+    # içinde 2 belirgin yatay metin bandı bulunan görselde:
+    # - auto modda 2 satır olarak bölünmeli
+    # - force_single_line=True iken tek satır korunmalı
     short_page = Image.new("RGB", (440, 120), color=(246, 241, 229))
     draw = ImageDraw.Draw(short_page)
     _draw_pseudo_ottoman_line(draw, 40, 400, 22, height=18)
     _draw_pseudo_ottoman_line(draw, 40, 400, 74, height=18)
 
     res_auto = segment_page_v2(short_page)
-    assert res_auto.is_single_line is True, "Auto modda kısa görsel single-line dönmeliydi."
+    assert res_auto.is_single_line is False, "Auto modda 2 bantlı kısa görsel bölünmeliydi."
+    assert len(res_auto.boxes) == 2, f"Beklenen 2 satır (auto), bulunan={len(res_auto.boxes)}"
+    _assert_boxes_in_bounds(res_auto.boxes, res_auto.corrected_image.size)
 
-    res_full = segment_page_v2(short_page, force_full_page=True)
+    res_single = segment_page_v2(short_page, force_single_line=True)
+    assert res_single.is_single_line is True, "force_single_line=True iken single-line dönmeli."
+    assert len(res_single.boxes) == 1, f"Beklenen 1 satır, bulunan={len(res_single.boxes)}"
+
+    # h < 70 olduğu için auto modda tek satır korunan çok alçak görselde force_full_page=True testi
+    tiny_page = Image.new("RGB", (440, 64), color=(246, 241, 229))
+    tdraw = ImageDraw.Draw(tiny_page)
+    _draw_pseudo_ottoman_line(tdraw, 40, 400, 16, height=22)
+
+    res_tiny_auto = segment_page_v2(tiny_page)
+    assert res_tiny_auto.is_single_line is True, "h < 70 görsel auto modda tek satır kalmalı."
+
+    res_full = segment_page_v2(tiny_page, force_full_page=True)
     assert res_full.is_single_line is False, "force_full_page=True iken single-line olmamalı."
-    assert len(res_full.boxes) == 2, f"Beklenen 2 satır, bulunan={len(res_full.boxes)}"
+    assert len(res_full.boxes) >= 1
     _assert_boxes_in_bounds(res_full.boxes, res_full.corrected_image.size)
-    print(f"[PASS] Senaryo D (force_full_page=True): {len(res_full.boxes)} satır ayrıldı")
+    print(
+        f"[PASS] Senaryo D (auto 2-bant / force_single_line / force_full_page): "
+        f"auto={len(res_auto.boxes)}, single={len(res_single.boxes)}, full={len(res_full.boxes)}"
+    )
+
+
+def test_wide_two_line_auto_and_gallery_single_line() -> None:
+    val_rows = [
+        json.loads(line)
+        for line in VAL_JSONL.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    chosen_indices = [0, 7, 15, 22, 30, 58, 73, 120]
+    gallery_imgs: list[Image.Image] = []
+
+    for idx in chosen_indices:
+        row = val_rows[idx]
+        img_path = DATA_DIR / row["file_name"]
+        assert img_path.exists(), f"Galeri örneği bulunamadı: {img_path}"
+        img = Image.open(img_path).convert("RGB")
+        gallery_imgs.append(img)
+        res = segment_page_v2(img)
+        assert res.is_single_line is True, (
+            f"Galeri örneği {row['file_name']} auto modda tek satır kalmalıydı!"
+        )
+        assert len(res.boxes) == 1, (
+            f"Galeri örneği {row['file_name']} yanlış bölündü: boxes={len(res.boxes)}"
+        )
+
+    # Enine geniş (~1000x160) 2 satırlı kupür: auto modda 2 satıra bölünmeli
+    im1, im2 = gallery_imgs[0], gallery_imgs[1]
+    target_w, target_h, gap = 1000, 160, 16
+    bg = tuple(int(x) for x in np.median(np.array(im1)[:4, :, :].reshape(-1, 3), axis=0))
+    canvas = Image.new("RGB", (target_w, target_h), color=bg)
+    line_h = (target_h - 3 * gap) // 2
+    for i, im in enumerate((im1, im2)):
+        scale = min((target_w - 40) / im.width, line_h / im.height)
+        nw, nh = max(1, int(im.width * scale)), max(1, int(im.height * scale))
+        rs = im.resize((nw, nh), Image.Resampling.BICUBIC)
+        x = target_w - 20 - nw
+        y = gap + i * (line_h + gap) + (line_h - nh) // 2
+        canvas.paste(rs, (x, y))
+
+    res_wide = segment_page_v2(canvas)
+    assert res_wide.is_single_line is False, "1000x160 2 satırlı kupür auto modda bölünmeliydi!"
+    assert len(res_wide.boxes) == 2, f"Beklenen 2 satır, bulunan={len(res_wide.boxes)}"
+    _assert_boxes_in_bounds(res_wide.boxes, res_wide.corrected_image.size)
+    assert res_wide.boxes[0][1] < res_wide.boxes[1][1], "Satır sırası yukarıdan aşağıya değil!"
+    print(
+        f"[PASS] Senaryo E (8 galeri tek satır + 1000x160 geniş 2 satırlı kupür): "
+        f"galeri=8/8 tek satır, kupür={len(res_wide.boxes)} satır"
+    )
 
 
 if __name__ == "__main__":
@@ -174,4 +242,5 @@ if __name__ == "__main__":
     test_synthetic_single_column_multiline()
     test_skewed_bordered_two_column_page()
     test_force_full_page_override()
+    test_wide_two_line_auto_and_gallery_single_line()
     print("\nTüm dilimleyici v2 testleri başarıyla geçti!")

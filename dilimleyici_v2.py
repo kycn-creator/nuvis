@@ -55,6 +55,95 @@ def _binarize_for_layout(gray: np.ndarray) -> np.ndarray:
     )
 
 
+def has_multiple_text_lines(rgb: np.ndarray) -> bool:
+    """
+    Yatay projeksiyon bandı analiziyle enine geniş veya alçak kupürlerde
+    birden fazla belirgin metin satırı bulunup bulunmadığını kontrol eder.
+    Nokta/hareke bantlarını ve tek satırlık görselleri yanlış bölmemek için
+    yükseklik, tepe yoğunluğu, kütle, yatay açıklık ve doluluk eşikleri uygular.
+    """
+    h, w = rgb.shape[:2]
+    if h < 70 or w < 40:
+        return False
+
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    binary = _binarize_for_layout(gray)
+    if h > 10 and w > 10:
+        binary[:2, :] = 0
+        binary[-2:, :] = 0
+        binary[:, :2] = 0
+        binary[:, -2:] = 0
+
+    h_proj = (binary > 0).sum(axis=1).astype(np.float32)
+    k = 3 if h < 140 else 5
+    smooth = np.convolve(h_proj, np.ones(k, dtype=np.float32) / k, mode="same")
+    max_p = float(smooth.max())
+    if max_p < max(10.0, w * 0.02):
+        return False
+
+    col_has_ink = np.where((binary > 0).sum(axis=0) > 0)[0]
+    total_x_span = int(col_has_ink[-1] - col_has_ink[0] + 1) if len(col_has_ink) else w
+
+    thresh = max(3.0, max_p * 0.08)
+    active = smooth >= thresh
+    raw_bands: list[list[int]] = []
+    in_band = False
+    start_y = 0
+    for y, val in enumerate(active):
+        if val and not in_band:
+            start_y = y
+            in_band = True
+        elif not val and in_band:
+            raw_bands.append([start_y, y])
+            in_band = False
+    if in_band:
+        raw_bands.append([start_y, h])
+
+    if len(raw_bands) < 2:
+        return False
+
+    min_gap = max(3, int(h * 0.025))
+    merged: list[list[int]] = [raw_bands[0]]
+    for band in raw_bands[1:]:
+        prev = merged[-1]
+        gap = band[0] - prev[1]
+        prev_peak = float(smooth[prev[0] : prev[1]].max())
+        cur_peak = float(smooth[band[0] : band[1]].max())
+        valley = float(smooth[prev[1] : band[0]].min()) if gap > 0 else min(prev_peak, cur_peak)
+        if gap < min_gap or valley > min(prev_peak, cur_peak) * 0.22:
+            prev[1] = band[1]
+        else:
+            merged.append(band)
+
+    if len(merged) < 2:
+        return False
+
+    band_infos: list[tuple[int, int, int, float, float, int, float]] = []
+    for y1, y2 in merged:
+        bh = y2 - y1
+        b_peak = float(smooth[y1:y2].max())
+        b_mass = float(h_proj[y1:y2].sum())
+        xs = np.where((binary[y1:y2, :] > 0).sum(axis=0) > 0)[0]
+        x_span = int(xs[-1] - xs[0] + 1) if len(xs) else 0
+        local_fill = b_peak / max(1.0, float(x_span))
+        band_infos.append((y1, y2, bh, b_peak, b_mass, x_span, local_fill))
+
+    max_mass = max(b[4] for b in band_infos)
+    max_bh = max(b[2] for b in band_infos)
+    min_bh = max(12, int(h * 0.12), int(max_bh * 0.40))
+    min_xspan = max(30, int(total_x_span * 0.12))
+    strong = [
+        b
+        for b in band_infos
+        if b[2] >= min_bh
+        and b[3] >= max(12.0, max_p * 0.16)
+        and b[4] >= max_mass * 0.10
+        and b[5] >= min_xspan
+        and b[6] >= 0.12
+    ]
+    return len(strong) >= 2
+
+
 def remove_dark_borders(rgb: np.ndarray) -> np.ndarray:
     """
     Siyah tarayıcı çerçevesi / koyu kenar gürültülerini dört kenardan güvenli biçimde kırpar.
@@ -339,12 +428,19 @@ def segment_page_v2(
     rgb_pil = pil_img.convert("RGB")
     w, h = rgb_pil.size
 
-    if is_single_line_image(
+    geom_single = is_single_line_image(
         w,
         h,
         force_single_line=force_single_line,
         force_full_page=force_full_page,
-    ):
+    )
+    rgb: np.ndarray | None = None
+    if geom_single and not force_single_line and not force_full_page:
+        rgb = np.array(rgb_pil)
+        if has_multiple_text_lines(rgb):
+            geom_single = False
+
+    if geom_single:
         return SlicerResult(
             corrected_image=rgb_pil,
             annotated_image=rgb_pil.copy(),
@@ -355,7 +451,8 @@ def segment_page_v2(
             is_single_line=True,
         )
 
-    rgb = np.array(rgb_pil)
+    if rgb is None:
+        rgb = np.array(rgb_pil)
     rgb = remove_dark_borders(rgb)
 
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)

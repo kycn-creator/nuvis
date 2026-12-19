@@ -23,6 +23,8 @@ Capa_Beyin_Qwen25_LoRA_v2/
 Capa_Beyin_Qwen25_Merged_v2/
 merged_beyin_model/
 release_assets/
+_gguf_tools/
+Modelfile.*
 *.zip
 *.gguf
 *.safetensors

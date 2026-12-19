@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Çapa AI - Faz 2 ("Göz") Osmanlıca OCR / HTR Eğitim Betiği
+Nüvis - Faz 2 ("Göz") Osmanlıca OCR / HTR Eğitim Betiği
 =========================================================
 Mimari           : Tam microsoft/trocr-base-stage1 (Önceden eğitilmiş ViT Encoder +
                    684M satırda eğitilmiş hazır TrOCR Decoder ve Cross-Attention)
@@ -49,7 +49,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "Goz_Egitim_Seti"
 TRAIN_PATH = DATA_DIR / "goz_train.jsonl"
 VAL_PATH = DATA_DIR / "goz_val.jsonl"
-DEFAULT_OUT = BASE_DIR / "Capa_Goz_TrOCR"
+DEFAULT_OUT = BASE_DIR / "Nuvis_Goz_TrOCR"
 LOG_PATH = BASE_DIR / "goz_egitimi.log"
 
 TROCR_MODEL = "microsoft/trocr-base-stage1"
@@ -67,7 +67,7 @@ class SyncFileHandler(logging.FileHandler):
                 pass
 
 
-log = logging.getLogger("capa_goz")
+log = logging.getLogger("nuvis_goz")
 
 
 class OttomanOCRDataset(Dataset):
@@ -202,7 +202,7 @@ class LiveRelationshipCallback(TrainerCallback):
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Çapa AI - Faz 2 Göz (Tam TrOCR + Yatay Aynalama) Eğitimi")
+    p = argparse.ArgumentParser(description="Nüvis - Faz 2 Göz (Tam TrOCR + Yatay Aynalama) Eğitimi")
     p.add_argument("--output-dir", type=Path, default=DEFAULT_OUT)
     p.add_argument("--epochs", type=int, default=6)
     p.add_argument("--batch-size", type=int, default=4)

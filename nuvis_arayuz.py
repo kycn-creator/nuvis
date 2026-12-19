@@ -67,7 +67,7 @@ MODELS_DIR = BASE_DIR / "models"
 GOZ_MODEL_DIR = MODELS_DIR / "ocr"
 BEYIN_ADAPTER_DIR = MODELS_DIR / "lora"
 BEYIN_ADAPTER_V2_DIR = BEYIN_ADAPTER_DIR
-BEYIN_ADAPTER_V1_DIR = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "final_adapter"
+BEYIN_ADAPTER_V1_DIR = BASE_DIR / "Nuvis_Beyin_Qwen25_LoRA" / "final_adapter"
 BEYIN_GGUF_Q8_PATH = MODELS_DIR / "gguf" / "nuvis-beyin-q8_0.gguf"
 BEYIN_GGUF_Q4_PATH = MODELS_DIR / "gguf" / "nuvis-beyin-q4_k_m.gguf"
 BEYIN_GGUF_DEFAULT_PATH = BEYIN_GGUF_Q8_PATH
@@ -92,8 +92,8 @@ RELEASE_BASE_URL = os.environ.get(
     "NUVIS_RELEASE_BASE_URL",
     "https://github.com/kycn-creator/nuvis/releases/download/v1.0.0",
 ).rstrip("/")
-GOZ_ZIP_NAME = "Capa_Goz_TrOCR_final_model.zip"
-BEYIN_ZIP_NAME = "Capa_Beyin_Qwen25_LoRA_final_adapter.zip"
+GOZ_ZIP_NAME = "Nuvis_Goz_TrOCR_final_model.zip"
+BEYIN_ZIP_NAME = "Nuvis_Beyin_Qwen25_LoRA_final_adapter.zip"
 
 SYSTEM_PROMPT = (
     "Sen Osmanlıca metinleri bağlamına uygun şekilde günümüz modern Türkçesine "

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Çapa AI - Faz 3 ("Beyin") Qwen-2.5 QLoRA Eğitim Betiği
+Nüvis - Faz 3 ("Beyin") Qwen-2.5 QLoRA Eğitim Betiği
 =====================================================
 RTX 5060 Laptop GPU (8 GB VRAM) için optimize edilmiş 4-bit NF4 QLoRA eğitimi.
 Veri setleri:
@@ -42,7 +42,7 @@ from trl import SFTConfig, SFTTrainer
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_TRAIN = BASE_DIR / "beyin_train.jsonl"
 DEFAULT_VAL = BASE_DIR / "beyin_val.jsonl"
-DEFAULT_OUT = BASE_DIR / "Capa_Beyin_Qwen25_LoRA"
+DEFAULT_OUT = BASE_DIR / "Nuvis_Beyin_Qwen25_LoRA"
 BEYIN_LOG_PATH = BASE_DIR / "beyin_egitimi.log"
 GOZ_LOG_PATH = BASE_DIR / "goz_egitimi.log"
 
@@ -59,7 +59,7 @@ class SyncFileHandler(logging.FileHandler):
                 pass
 
 
-log = logging.getLogger("capa_beyin")
+log = logging.getLogger("nuvis_beyin")
 
 
 class LiveBeyinCallback(TrainerCallback):
@@ -144,7 +144,7 @@ class LiveBeyinCallback(TrainerCallback):
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Çapa AI - Faz 3 Beyin QLoRA Eğitimi")
+    p = argparse.ArgumentParser(description="Nüvis - Faz 3 Beyin QLoRA Eğitimi")
     p.add_argument(
         "--model",
         default="Qwen/Qwen2.5-3B-Instruct",

@@ -18,10 +18,10 @@ benchmark_*.json
 # Heavy AI Model Weights (>100MB cannot be pushed to standard GitHub repos)
 # Model weights are hosted on Hugging Face (EnsarKycn/nuvis-v1-models) under models/
 models/
-Capa_Goz_TrOCR/
-Capa_Beyin_Qwen25_LoRA/
-Capa_Beyin_Qwen25_LoRA_v2/
-Capa_Beyin_Qwen25_Merged_v2/
+Nuvis_Goz_TrOCR/
+Nuvis_Beyin_Qwen25_LoRA/
+Nuvis_Beyin_Qwen25_LoRA_v2/
+Nuvis_Beyin_Qwen25_Merged_v2/
 merged_beyin_model/
 release_assets/
 _gguf_tools/

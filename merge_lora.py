@@ -27,8 +27,8 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 BASE_DIR = Path(__file__).resolve().parent
 PROTECTED_DIRS = (
     BASE_DIR / "models",
-    BASE_DIR / "Capa_Beyin_Qwen25_LoRA",
-    BASE_DIR / "Capa_Goz_TrOCR",
+    BASE_DIR / "Nuvis_Beyin_Qwen25_LoRA",
+    BASE_DIR / "Nuvis_Goz_TrOCR",
     BASE_DIR / "Goz_Egitim_Seti",
 )
 

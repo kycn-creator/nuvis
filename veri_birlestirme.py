@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Çapa AI - Faz 3 (Beyin) Nihai Eğitim ve Doğrulama Veri Seti Hazırlayıcı
+Nüvis - Faz 3 (Beyin) Nihai Eğitim ve Doğrulama Veri Seti Hazırlayıcı
 ======================================================================
 1. beyin_egitim_seti.jsonl (7.998 bağlamsal cümle çevirisi)
 2. osmanlica_turkce_sozluk.json (9.965 Osmanlıca-Türkçe sözlük maddesi, PDF OCR

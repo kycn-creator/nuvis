@@ -5,11 +5,11 @@ Nüvis — Beyin v2 LoRA Adaptör Birleştirme Betiği (`merge_beyin_v2.py`)
 `Qwen/Qwen2.5-3B-Instruct` temel modelini **4-bit OLMADAN** CPU üzerinde tam
 hassasiyetle (`float16` veya `bfloat16`) yükler, `models/lora`
 adaptörünü salt okunur bağlar, `merge_and_unload()` çalıştırır ve birleştirilmiş
-modeli tokenizer ile birlikte `Capa_Beyin_Qwen25_Merged_v2` klasörüne kaydeder.
+modeli tokenizer ile birlikte `Nuvis_Beyin_Qwen25_Merged_v2` klasörüne kaydeder.
 
 Kullanım:
     python merge_beyin_v2.py
-    python merge_beyin_v2.py --dtype bfloat16 --output-dir Capa_Beyin_Qwen25_Merged_v2
+    python merge_beyin_v2.py --dtype bfloat16 --output-dir Nuvis_Beyin_Qwen25_Merged_v2
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 BASE_DIR = Path(__file__).resolve().parent
 PROTECTED_DIRS = (
     BASE_DIR / "models",
-    BASE_DIR / "Capa_Beyin_Qwen25_LoRA",
-    BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2",
-    BASE_DIR / "Capa_Goz_TrOCR",
+    BASE_DIR / "Nuvis_Beyin_Qwen25_LoRA",
+    BASE_DIR / "Nuvis_Beyin_Qwen25_LoRA_v2",
+    BASE_DIR / "Nuvis_Goz_TrOCR",
     BASE_DIR / "Goz_Egitim_Seti",
 )
 
@@ -61,8 +61,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--output-dir",
-        default="Capa_Beyin_Qwen25_Merged_v2",
-        help="Birleştirilmiş modelin kaydedileceği hedef klasör (varsayılan: Capa_Beyin_Qwen25_Merged_v2).",
+        default="Nuvis_Beyin_Qwen25_Merged_v2",
+        help="Birleştirilmiş modelin kaydedileceği hedef klasör (varsayılan: Nuvis_Beyin_Qwen25_Merged_v2).",
     )
     parser.add_argument(
         "--dtype",

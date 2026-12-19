@@ -2,10 +2,10 @@
 """
 Nüvis — Beyin v2 Qwen2.5-3B-Instruct QLoRA Eğitim Betiği (`beyin_lora_egitimi_v2.py`)
 =====================================================================================
-Orijinal `beyin_lora_egitimi.py` ve `Capa_Beyin_Qwen25_LoRA` klasörlerine dokunmadan:
+Orijinal `beyin_lora_egitimi.py` ve `Nuvis_Beyin_Qwen25_LoRA` klasörlerine dokunmadan:
   - Eğitim veri seti: `beyin_train_v2.jsonl`
   - Doğrulama seti  : `beyin_val_v2_clean.jsonl`
-  - Çıktı klasörü   : `Capa_Beyin_Qwen25_LoRA_v2/final_adapter`
+  - Çıktı klasörü   : `Nuvis_Beyin_Qwen25_LoRA_v2/final_adapter`
   - Hızlı test      : `--max-steps 2` vb. argüman desteği
 """
 
@@ -41,13 +41,13 @@ from trl import SFTConfig, SFTTrainer
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_TRAIN = BASE_DIR / "beyin_train_v2.jsonl"
 DEFAULT_VAL = BASE_DIR / "beyin_val_v2_clean.jsonl"
-DEFAULT_OUT = BASE_DIR / "Capa_Beyin_Qwen25_LoRA_v2"
+DEFAULT_OUT = BASE_DIR / "Nuvis_Beyin_Qwen25_LoRA_v2"
 BEYIN_V2_LOG_PATH = BASE_DIR / "beyin_egitimi_v2.log"
 
 PROTECTED_OUTPUT_DIRS = (
     BASE_DIR / "models",
-    BASE_DIR / "Capa_Beyin_Qwen25_LoRA",
-    BASE_DIR / "Capa_Goz_TrOCR",
+    BASE_DIR / "Nuvis_Beyin_Qwen25_LoRA",
+    BASE_DIR / "Nuvis_Goz_TrOCR",
     BASE_DIR / "Goz_Egitim_Seti",
 )
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Çapa AI - Faz 3 (Beyin) Sentetik Paralel Veri Üretimi
+Nüvis - Faz 3 (Beyin) Sentetik Paralel Veri Üretimi
 =====================================================
 
 Goz_Egitim_Seti/metadata.jsonl içindeki Latin harfli Osmanlıca satırları,
@@ -137,7 +137,7 @@ APOSTROPHES = "'’‘ʻʼʿʾ`´"
 IZAFET_RE = re.compile(r"\s*-\s*([iıuüîû])(?=\s|$)", re.IGNORECASE)
 TOKEN_RE = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*", re.UNICODE)
 
-log = logging.getLogger("capa.sentetik")
+log = logging.getLogger("nuvis.sentetik")
 
 
 # ---------------------------------------------------------------------------
@@ -722,7 +722,7 @@ def run(args: argparse.Namespace) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Çapa AI - Faz 3 sentetik paralel veri üretimi")
+    p = argparse.ArgumentParser(description="Nüvis - Faz 3 sentetik paralel veri üretimi")
     p.add_argument("--metadata", type=Path, default=DEFAULT_METADATA)
     p.add_argument("--dictionary", type=Path, default=DEFAULT_DICT)
     p.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)

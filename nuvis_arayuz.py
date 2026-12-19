@@ -867,6 +867,7 @@ class TransformersBeyinBackend(BeyinBackend):
 def beyin_translate_with_rag(
     ottoman_text: str,
     is_word: bool = False,
+    enable_fuzzy: bool = True,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Osmanlıca metni RAG sözlük ipuçlarıyla zenginleştirip aktif Beyin backend'i ile çevirir."""
     assert state.beyin_backend is not None
@@ -878,18 +879,19 @@ def beyin_translate_with_rag(
     reference_block = ""
     if not is_word and DICT_PATH.is_file():
         rag = get_sozluk_rag()
-        hits = rag.retrieve(clean_text)
+        hits = rag.retrieve(clean_text, enable_fuzzy=enable_fuzzy)
         if hits:
             reference_block = rag.format_entries(hits)
-            rag_hints = [
-                {
+            for h in hits:
+                hint: dict[str, Any] = {
                     "word": h["word"],
                     "meaning": h["meaning"],
                     "match_type": h["match_type"],
                     "score": h["score"],
                 }
-                for h in hits
-            ]
+                if h.get("source_token"):
+                    hint["source_token"] = h["source_token"]
+                rag_hints.append(hint)
 
     modern = state.beyin_backend.translate(
         clean_text,
@@ -1256,9 +1258,11 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
         lines_out.append(line_info)
 
     elapsed = round(time.perf_counter() - t0, 2)
+    rag_fuzzy_count = sum(1 for h in page_rag_hints if h.get("match_type") == "fuzzy")
     print(
         f"[OCR] mod={req.mode}({len(crops)} satır) | dilimleme={t_slice_ms}ms | "
-        f"trOCR={t_ocr_ms}ms | beyin={t_beyin_ms}ms | toplam={elapsed:.2f}s",
+        f"trOCR={t_ocr_ms}ms | beyin={t_beyin_ms}ms | "
+        f"rag={len(page_rag_hints)}({rag_fuzzy_count} fuzzy) | toplam={elapsed:.2f}s",
         flush=True,
     )
     return JSONResponse(
@@ -1273,6 +1277,7 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
             "full_modern": full_modern,
             "lines": lines_out,
             "rag_hints": page_rag_hints,
+            "rag_fuzzy_count": rag_fuzzy_count,
             "elapsed_sec": elapsed,
         }
     )
@@ -1292,11 +1297,13 @@ def api_translate(req: TranslateRequest) -> JSONResponse:
             if h["word"] not in seen_hint_words:
                 seen_hint_words.add(h["word"])
                 all_hints.append(h)
+    rag_fuzzy_count = sum(1 for h in all_hints if h.get("match_type") == "fuzzy")
     return JSONResponse(
         {
             "ottoman": req.text,
             "modern": "\n".join(translated_lines),
             "rag_hints": all_hints,
+            "rag_fuzzy_count": rag_fuzzy_count,
             "elapsed_sec": round(time.time() - t0, 2),
         }
     )

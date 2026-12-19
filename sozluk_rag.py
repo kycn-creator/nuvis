@@ -133,11 +133,130 @@ _RAW_RAG_SKIP_MODERN_WORDS = {
     "teşvik", "ticaret", "tuhaf", "ufuk", "ümit", "vakit", "vasıta",
     "vicdan", "vücut", "yemin", "zafer", "zahmet", "zarar", "zayıf",
     "zemin", "zengin", "zevk", "zihin", "zulüm",
+    # 399 modern Türkçe hedef cümle yanlış-pozitif denetiminden eklenenler
+    "halbuki", "hâlbuki", "evvel", "evvelki", "ziyaret", "ihtiyaç", "ihtiyac",
+    "tertip", "tertib", "cevap", "cevab", "miktar", "mikdar",
+    "mescit", "mescid", "ciddiyet", "ciddiyyet", "medeniyet", "medeniyyet",
+    "mahkumiyet", "mahkûmiyet", "muayene", "mesut", "küstah", "tespih",
+    "insan", "sabah", "beyaz", "hazır", "kavga", "masal", "telefon",
+    "cehennem", "hayal", "mezar", "ateş", "cinayet", "çaylak", "maskara",
+    "hisset", "hissetti", "benzer", "vilayet", "eyalet", "misafir",
+    "taraftar", "tedarik", "hazret", "rezil", "garip", "nasip", "galip",
+    "ispat", "harap", "düşman", "köprü", "cephe", "ankara", "istanbul",
+    "anadolu", "türkiye", "osmanlı",
 }
 
 RAG_SKIP_MODERN_WORDS: frozenset[str] = frozenset(
     norm for w in _RAW_RAG_SKIP_MODERN_WORDS if (norm := normalize_ottoman_token(w))
 )
+
+
+_VOWELS: frozenset[str] = frozenset("aeıioöuü")
+
+# Osmanlıca matbu/OCR nokta ve şekil karışmaları + Türkçe ötümlüleşme çiftleri
+_OTTOMAN_CONFUSABLE_PAIRS: frozenset[tuple[str, str]] = frozenset(
+    (a, b) if a <= b else (b, a)
+    for a, b in (
+        ("b", "p"), ("b", "t"), ("b", "n"), ("t", "n"), ("t", "s"),
+        ("c", "ç"), ("c", "h"), ("ç", "h"),
+        ("d", "z"), ("d", "t"), ("r", "z"),
+        ("s", "ş"), ("s", "z"),
+        ("k", "g"), ("k", "ğ"), ("g", "ğ"), ("k", "h"),
+        ("f", "v"), ("f", "k"),
+    )
+)
+_FINAL_DEVOICE_PAIRS: frozenset[tuple[str, str]] = frozenset(
+    (a, b) if a <= b else (b, a)
+    for a, b in (("b", "p"), ("d", "t"), ("c", "ç"))
+)
+
+_CHAR_BITS: dict[str, int] = {
+    ch: (1 << idx) for idx, ch in enumerate("abcçdefgğhıijklmnoöprsştuüvyz")
+}
+
+# Bulanık arama öncesi tek-adımlı güvenli çok-harfli Türkçe çekim ekleri
+# (1 harfli kör soyma yapmaz: 'ziyarete->ziyare', 'mustafa->mustaf' gibi bozuk gövde üretmez)
+_FUZZY_SUFFIXES: tuple[str, ...] = tuple(
+    sorted(
+        {
+            "larından", "lerinden", "larına", "lerine", "larını", "lerini",
+            "larıyla", "leriyle", "ları", "leri", "larda", "lerde",
+            "lardan", "lerden", "ların", "lerin", "lar", "ler",
+            "ımız", "imiz", "umuz", "ümüz", "ınız", "iniz", "unuz", "ünüz",
+            "sının", "sinin", "sunun", "sünün", "sına", "sine", "sını", "sini",
+            "sında", "sinde", "sından", "sinden",
+            "yla", "yle", "ıyla", "iyle", "uyla", "üyle",
+            "ndan", "nden", "dan", "den", "tan", "ten",
+            "nın", "nin", "nun", "nün",
+            "ına", "ine", "una", "üne", "ını", "ini", "unu", "ünü",
+            "nda", "nde", "da", "de",
+            "lık", "lik", "luk", "lük", "sız", "siz", "suz", "süz",
+            "in", "ın", "un", "ün",
+        },
+        key=len,
+        reverse=True,
+    )
+)
+
+
+def _word_char_mask(word: str) -> int:
+    mask = 0
+    for ch in word:
+        mask |= _CHAR_BITS.get(ch, 0)
+    return mask
+
+
+def damerau_levenshtein_distance(a: str, b: str, max_dist: int = 2) -> int:
+    """Bitişik yer değiştirme destekli (OSA) ve erken kesmeli Damerau-Levenshtein mesafesi."""
+    la, lb = len(a), len(b)
+    if abs(la - lb) > max_dist:
+        return max_dist + 1
+    if a == b:
+        return 0
+    prev2: list[int] | None = None
+    prev1 = list(range(lb + 1))
+    for i in range(1, la + 1):
+        ca = a[i - 1]
+        cur = [i] + [0] * lb
+        row_min = i
+        for j in range(1, lb + 1):
+            cb = b[j - 1]
+            cost = 0 if ca == cb else 1
+            val = min(prev1[j] + 1, cur[j - 1] + 1, prev1[j - 1] + cost)
+            if prev2 is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                val = min(val, prev2[j - 2] + 1)
+            cur[j] = val
+            if val < row_min:
+                row_min = val
+        if row_min > max_dist:
+            return max_dist + 1
+        prev2 = prev1
+        prev1 = cur
+    return prev1[lb]
+
+
+def _is_plausible_single_edit(a: str, b: str) -> bool:
+    """5-6 karakterli gövdelerde tek düzenlemenin Osmanlıca/OCR kaynaklı olup olmadığını doğrular."""
+    la, lb = len(a), len(b)
+    if la == lb:
+        diffs = [(ca, cb) for ca, cb in zip(a, b) if ca != cb]
+        if len(diffs) == 1:
+            ca, cb = diffs[0]
+            if ca in _VOWELS and cb in _VOWELS:
+                return True
+            pair = (ca, cb) if ca <= cb else (cb, ca)
+            return pair in _OTTOMAN_CONFUSABLE_PAIRS
+        return len(diffs) == 2  # bitişik harf yer değiştirmesi (DL=1)
+    longer, shorter = (a, b) if la > lb else (b, a)
+    i = 0
+    while i < len(shorter) and longer[i] == shorter[i]:
+        i += 1
+    extra = longer[i]
+    # İkiz ünsüz / şedde düşmesi veya eklenmesi (ör. taaruz/taarruz, teşebüs/teşebbüs)
+    if (i > 0 and longer[i - 1] == extra) or (i + 1 < len(longer) and longer[i + 1] == extra):
+        return True
+    # Ünlü düşmesi veya eklenmesi
+    return extra in _VOWELS
 
 
 def generate_stem_candidates(norm_token: str, min_stem_len: int = 4) -> list[str]:
@@ -281,18 +400,22 @@ class OsmanlicaSozlukRAG:
     def __init__(
         self,
         dict_path: Path | str = DEFAULT_DICT_PATH,
-        fuzzy_threshold: int = 88,
+        fuzzy_threshold: int = 82,
         min_word_len: int = 4,
         max_entries: int = 5,
+        enable_fuzzy: bool = True,
     ) -> None:
         self.dict_path = Path(dict_path)
         self.fuzzy_threshold = int(fuzzy_threshold)
         self.min_word_len = int(min_word_len)
         self.max_entries = int(max_entries)
+        self.enable_fuzzy = bool(enable_fuzzy)
 
         self.exact_index: dict[str, tuple[str, str]] = {}
         self.multi_index: dict[str, tuple[str, str]] = {}
         self.fuzzy_keys_by_len: dict[int, list[str]] = {}
+        self._del1_index: dict[str, list[str]] = {}
+        self._fuzzy_by_first_len: dict[tuple[str, int], list[tuple[str, int]]] = {}
         self._fuzzy_cache: dict[str, tuple[str, float] | None] = {}
 
         # Doğrudan sözlük araması için filtresiz tam indeksler (RAG_SKIP_MODERN_WORDS etkilemez)
@@ -359,9 +482,21 @@ class OsmanlicaSozlukRAG:
                     self.multi_index[phrase_key] = (orig_key, cleaned_mean)
 
         self.full_norm_keys = list(self.full_norm_index.keys())
+        min_fuzzy_len = max(self.min_word_len, 5)
         for key in self.exact_index:
             if len(key) >= self.min_word_len:
                 self.fuzzy_keys_by_len.setdefault(len(key), []).append(key)
+            if len(key) >= min_fuzzy_len and key not in TURKISH_STOPWORDS and key not in RAG_SKIP_MODERN_WORDS:
+                self._fuzzy_by_first_len.setdefault((key[0], len(key)), []).append(
+                    (key, _word_char_mask(key))
+                )
+                self._del1_index.setdefault(key, []).append(key)
+                seen_del: set[str] = set()
+                for i in range(len(key)):
+                    deleted = key[:i] + key[i + 1 :]
+                    if deleted not in seen_del:
+                        seen_del.add(deleted)
+                        self._del1_index.setdefault(deleted, []).append(key)
 
     def _extract_tokens(self, text: str) -> list[str]:
         """Metindeki kelimeleri ve tireli izafet parçalarını normalize edilmiş sırayla çıkarır."""
@@ -378,47 +513,147 @@ class OsmanlicaSozlukRAG:
         return tokens
 
     def _fuzzy_match(self, candidate: str) -> tuple[str, float] | None:
-        # 4 harfli sözlük maddeleri kısa 5 harfli kelimelerle (ör. nasil->asil) %88.9 oranında
-        # çakıştığı için bulanık eşleşmede hem aday hem hedef için en az 5 harf şartı uygulanır.
+        """
+        Saf Python standart kütüphanesiyle SymSpell 1-silme indeksi + (ilk_harf, uzunluk)
+        bitmask kovası üzerinde sıkı eşikli Damerau-Levenshtein yedek eşleştirmesi.
+        """
         min_fuzzy_len = max(self.min_word_len, 5)
-        if len(candidate) < min_fuzzy_len:
+        clen = len(candidate)
+        if clen < min_fuzzy_len or candidate in TURKISH_STOPWORDS or candidate in RAG_SKIP_MODERN_WORDS:
             return None
-        cached = self._fuzzy_cache.get(candidate)
         if candidate in self._fuzzy_cache:
-            return cached
+            return self._fuzzy_cache[candidate]
 
-        pool: list[str] = []
-        cand_len = len(candidate)
-        max_diff = 1 if cand_len <= 6 else 2
-        for target_len in range(max(min_fuzzy_len, cand_len - max_diff), cand_len + max_diff + 1):
-            pool.extend(self.fuzzy_keys_by_len.get(target_len, ()))
+        min_sim_d1 = max(0.82, self.fuzzy_threshold / 100.0)
+        min_sim_d2 = max(0.80, (self.fuzzy_threshold - 2) / 100.0)
 
-        if not pool:
-            self._fuzzy_cache[candidate] = None
+        # 1) Mesafe 1 (SymSpell 1-silme komşuluğu, O(L))
+        seen_keys: set[str] = set()
+        d1_pool: list[str] = []
+        for key in self._del1_index.get(candidate, ()):
+            if key not in seen_keys:
+                seen_keys.add(key)
+                d1_pool.append(key)
+        for i in range(clen):
+            deleted = candidate[:i] + candidate[i + 1 :]
+            for key in self._del1_index.get(deleted, ()):
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    d1_pool.append(key)
+
+        best_d1: tuple[str, float, tuple[float, int, int]] | None = None
+        for key in d1_pool:
+            if key == candidate or key in RAG_SKIP_MODERN_WORDS:
+                continue
+            # Modern isim -> Osmanlıca '-î' nisbet eki yanlış eşleşmesini (ör. insan->insânî) engelle
+            if key.endswith("i") and key[:-1] == candidate:
+                continue
+            klen = len(key)
+            max_len = max(clen, klen)
+            if key[0] != candidate[0]:
+                if max_len <= 6:
+                    continue
+                fpair = (key[0], candidate[0]) if key[0] <= candidate[0] else (candidate[0], key[0])
+                if fpair not in _OTTOMAN_CONFUSABLE_PAIRS:
+                    continue
+            if damerau_levenshtein_distance(candidate, key, 1) != 1:
+                continue
+            sim = 1.0 - (1.0 / max_len)
+            if max_len == 5:
+                # 5 harf vs 5 harf: yalnızca son harf ötümsüzleşme/ötümlüleşme (ör. bitap->bitab)
+                if candidate[:-1] != key[:-1]:
+                    continue
+                epair = (
+                    (candidate[-1], key[-1])
+                    if candidate[-1] <= key[-1]
+                    else (key[-1], candidate[-1])
+                )
+                if epair not in _FINAL_DEVOICE_PAIRS:
+                    continue
+            elif clen <= 6:
+                if sim < min_sim_d1 or not _is_plausible_single_edit(candidate, key):
+                    continue
+            else:
+                if sim < min_sim_d1:
+                    continue
+
+            rank = (sim, 1 if key[0] == candidate[0] else 0, klen)
+            if best_d1 is None or rank > best_d1[2]:
+                best_d1 = (key, round(sim * 100.0, 2), rank)
+
+        if best_d1 is not None:
+            res = (best_d1[0], best_d1[1])
+            self._fuzzy_cache[candidate] = res
+            return res
+
+        # 2) Mesafe 2 (yalnızca 7+ karakterli gövdeler ve birebir aynı ilk harf)
+        if clen >= 7:
+            cmask = _word_char_mask(candidate)
+            best_d2: tuple[str, float, tuple[float, int]] | None = None
+            for tlen in range(max(7, clen - 2), clen + 3):
+                max_len = max(clen, tlen)
+                sim = 1.0 - (2.0 / max_len)
+                if sim < min_sim_d2:
+                    continue
+                for key, kmask in self._fuzzy_by_first_len.get((candidate[0], tlen), ()):
+                    if (cmask ^ kmask).bit_count() > 4:
+                        continue
+                    if key.endswith("i") and key[:-1] == candidate:
+                        continue
+                    if damerau_levenshtein_distance(candidate, key, 2) != 2:
+                        continue
+                    rank2 = (sim, tlen)
+                    if best_d2 is None or rank2 > best_d2[2]:
+                        best_d2 = (key, round(sim * 100.0, 2), rank2)
+            if best_d2 is not None:
+                res = (best_d2[0], best_d2[1])
+                self._fuzzy_cache[candidate] = res
+                return res
+
+        self._fuzzy_cache[candidate] = None
+        return None
+
+    def _fuzzy_match_token(self, tok: str) -> tuple[str, float, str] | None:
+        """Önce tam token, sonra tek-adımlı güvenli çok-harfli çekim eki soyarak fuzzy eşleştirir."""
+        min_fuzzy_len = max(self.min_word_len, 5)
+        if len(tok) < min_fuzzy_len or tok in TURKISH_STOPWORDS or tok in RAG_SKIP_MODERN_WORDS:
             return None
 
-        best = process.extractOne(
-            candidate,
-            pool,
-            scorer=fuzz.ratio,
-            score_cutoff=self.fuzzy_threshold,
-        )
+        direct = self._fuzzy_match(tok)
+        if direct is not None:
+            return direct[0], direct[1], tok
+
+        best: tuple[str, float, str, tuple[float, int]] | None = None
+        for suf in _FUZZY_SUFFIXES:
+            if not tok.endswith(suf):
+                continue
+            stem = tok[: -len(suf)]
+            if len(stem) < min_fuzzy_len or stem in TURKISH_STOPWORDS or stem in RAG_SKIP_MODERN_WORDS:
+                continue
+            if len(stem) == 5 and len(suf) < 3:
+                continue
+            hit = self._fuzzy_match(stem)
+            if hit is not None:
+                rank = (hit[1], len(stem))
+                if best is None or rank > best[3]:
+                    best = (hit[0], hit[1], stem, rank)
         if best is None:
-            self._fuzzy_cache[candidate] = None
             return None
+        return best[0], best[1], best[2]
 
-        matched_key, score, _ = best
-        res = (str(matched_key), float(score))
-        self._fuzzy_cache[candidate] = res
-        return res
-
-    def retrieve(self, text: str, max_entries: int | None = None) -> list[dict[str, Any]]:
+    def retrieve(
+        self,
+        text: str,
+        max_entries: int | None = None,
+        enable_fuzzy: bool | None = None,
+    ) -> list[dict[str, Any]]:
         """Çeviri RAG bağlamı için modern kelimeleri dışlayarak en alakalı Osmanlıca maddeleri getirir."""
         clean_text = (text or "").strip()
         if not clean_text:
             return []
 
         cap = self.max_entries if max_entries is None else max(1, int(max_entries))
+        use_fuzzy = self.enable_fuzzy if enable_fuzzy is None else bool(enable_fuzzy)
         tokens = self._extract_tokens(clean_text)
         if not tokens:
             return []
@@ -446,15 +681,17 @@ class OsmanlicaSozlukRAG:
                         }
                         order_counter += 1
 
-        # 2) Tek kelimede önce tam/ek-soyulmuş eşleşme, yoksa bulanık eşleşme
+        # 2) Tek kelimede önce tam/ek-soyulmuş eşleşme, yoksa sıkı eşikli fuzzy yedek katmanı
         for tok in tokens:
             if len(tok) < 3 or tok in TURKISH_STOPWORDS or tok in RAG_SKIP_MODERN_WORDS:
                 continue
 
             stems = generate_stem_candidates(tok, min_stem_len=self.min_word_len)
             exact_hit: str | None = None
+            skip_fuzzy_modern = False
             for cand in stems:
                 if cand in TURKISH_STOPWORDS or cand in RAG_SKIP_MODERN_WORDS:
+                    skip_fuzzy_modern = True
                     continue
                 if cand in self.exact_index:
                     exact_hit = cand
@@ -476,24 +713,12 @@ class OsmanlicaSozlukRAG:
                         order_counter += 1
                 continue
 
-            # Tam eşleşme yoksa yalnızca yeterince uzun kök/kelimelerde bulanık arama yap
-            best_fuzzy: tuple[str, float] | None = None
-            fuzzy_min = max(self.min_word_len, 5)
-            for idx_cand, cand in enumerate(stems):
-                min_req = fuzzy_min if idx_cand == 0 else max(fuzzy_min, 6)
-                if (
-                    len(cand) < min_req
-                    or cand in TURKISH_STOPWORDS
-                    or cand in RAG_SKIP_MODERN_WORDS
-                ):
-                    continue
-                hit = self._fuzzy_match(cand)
-                if hit is not None and hit[0] not in RAG_SKIP_MODERN_WORDS:
-                    if best_fuzzy is None or hit[1] > best_fuzzy[1]:
-                        best_fuzzy = hit
+            if not use_fuzzy or skip_fuzzy_modern:
+                continue
 
+            best_fuzzy = self._fuzzy_match_token(tok)
             if best_fuzzy is not None:
-                matched_key, score = best_fuzzy
+                matched_key, score, _matched_stem = best_fuzzy
                 orig_k, meaning = self.exact_index[matched_key]
                 existing = results_by_norm.get(matched_key)
                 if existing is None or (existing["match_type"] == "fuzzy" and score > existing["score"]):
@@ -503,6 +728,7 @@ class OsmanlicaSozlukRAG:
                         "meaning": meaning,
                         "match_type": "fuzzy",
                         "score": round(score, 2),
+                        "source_token": tok,
                         "order": order_counter if existing is None else existing["order"],
                     }
                     if existing is None:
@@ -529,9 +755,16 @@ class OsmanlicaSozlukRAG:
             lines.append(f"- {item['word']}: {item['meaning']}")
         return "\n".join(lines)
 
-    def format_reference_block(self, text: str, max_entries: int | None = None) -> str:
+    def format_reference_block(
+        self,
+        text: str,
+        max_entries: int | None = None,
+        enable_fuzzy: bool | None = None,
+    ) -> str:
         """Eşleşen maddeleri standart 'Referans Sözlük:' bloğu olarak döndürür; eşleşme yoksa '' verir."""
-        return self.format_entries(self.retrieve(text, max_entries=max_entries))
+        return self.format_entries(
+            self.retrieve(text, max_entries=max_entries, enable_fuzzy=enable_fuzzy)
+        )
 
     format_rag_context = format_reference_block
 

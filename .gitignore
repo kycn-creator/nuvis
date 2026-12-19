@@ -13,6 +13,7 @@ build/
 # Logs & Runtime State
 *.log
 .uretim.lock
+benchmark_*.json
 
 # Heavy AI Model Weights (>100MB cannot be pushed to standard GitHub repos)
 # Model weights are distributed via GitHub Releases (v1.0.0) and auto-downloaded on first run

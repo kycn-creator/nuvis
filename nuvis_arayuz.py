@@ -40,7 +40,7 @@ import numpy as np
 import torch
 import uvicorn
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from peft import PeftModel
 from PIL import Image, ImageOps
@@ -64,6 +64,10 @@ BEYIN_ADAPTER_DIR = BEYIN_ADAPTER_V2_DIR
 BEYIN_GGUF_DEFAULT_PATH = BASE_DIR / "Capa_Beyin_Qwen25_LoRA" / "nuvis_beyin_q4_k_m.gguf"
 BEYIN_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 BEYIN_STOP_TOKENS: tuple[str, ...] = ("<|im_end|>", "<|endoftext|>")
+BEYIN_REPETITION_PENALTY = 1.05
+BEYIN_MIN_NEW_TOKENS = 128
+BEYIN_MAX_NEW_TOKENS = 512
+OCR_CONTEXT_MAX_CHARS = 500
 VAL_JSONL = BASE_DIR / "Goz_Egitim_Seti" / "goz_val.jsonl"
 DATA_DIR = BASE_DIR / "Goz_Egitim_Seti"
 DICT_PATH = BASE_DIR / "osmanlica_turkce_sozluk.json"
@@ -323,6 +327,90 @@ def format_qwen_chat_prompt(
     )
 
 
+def compute_dynamic_max_new_tokens(input_tokens: int) -> int:
+    """Girdi token uzunluğuna göre kesilmeyi önleyen dinamik üst sınır hesaplar."""
+    return min(BEYIN_MAX_NEW_TOKENS, max(BEYIN_MIN_NEW_TOKENS, int(input_tokens * 1.5)))
+
+
+def _split_oversized_segment(segment: str, max_chars: int) -> list[str]:
+    """max_chars üstündeki tek bir cümleyi noktalı virgül/virgül veya kelime sınırından böler."""
+    parts = [p.strip() for p in re.split(r"(?<=[;,])\s+", segment.strip()) if p.strip()]
+    out: list[str] = []
+    cur = ""
+    for part in parts:
+        candidate = f"{cur} {part}".strip() if cur else part
+        if len(candidate) <= max_chars:
+            cur = candidate
+            continue
+        if cur:
+            out.append(cur)
+            cur = ""
+        if len(part) <= max_chars:
+            cur = part
+            continue
+        words = part.split()
+        w_cur = ""
+        for w in words:
+            w_cand = f"{w_cur} {w}".strip() if w_cur else w
+            if len(w_cand) <= max_chars:
+                w_cur = w_cand
+            else:
+                if w_cur:
+                    out.append(w_cur)
+                w_cur = w
+        if w_cur:
+            cur = w_cur
+    if cur:
+        out.append(cur)
+    return out
+
+
+def join_ocr_lines_for_context(lines: list[str]) -> str:
+    """OCR satırlarını satır sonu tire ve gereksiz boşlukları temizleyerek tek bağlamda birleştirir."""
+    acc = ""
+    for raw_ln in lines:
+        ln = re.sub(r"\s+", " ", (raw_ln or "")).strip()
+        if not ln:
+            continue
+        if not acc:
+            acc = ln
+        elif re.search(r"[A-Za-zÇĞİÖŞÜçğıöşüÂÎÛÊÔâîûêô]-$", acc):
+            acc = f"{acc[:-1]}{ln}"
+        else:
+            acc = f"{acc} {ln}"
+    return re.sub(r"\s+", " ", acc).strip()
+
+
+def split_context_blocks(text: str, max_chars: int = OCR_CONTEXT_MAX_CHARS) -> list[str]:
+    """Kısa metinleri tek blokta tutar; uzun metinleri cümle sınırlarından güvenli bloklara böler."""
+    clean = re.sub(r"\s+", " ", (text or "")).strip()
+    if not clean:
+        return []
+    if len(clean) <= max_chars:
+        return [clean]
+
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", clean) if s.strip()]
+    blocks: list[str] = []
+    cur = ""
+    for sent in sentences:
+        if len(sent) > max_chars:
+            if cur:
+                blocks.append(cur)
+                cur = ""
+            blocks.extend(_split_oversized_segment(sent, max_chars))
+            continue
+        candidate = f"{cur} {sent}".strip() if cur else sent
+        if len(candidate) <= max_chars:
+            cur = candidate
+        else:
+            if cur:
+                blocks.append(cur)
+            cur = sent
+    if cur:
+        blocks.append(cur)
+    return blocks
+
+
 def clean_beyin_output(raw_text: str) -> str:
     """Model çıktısındaki durma tokenlarını ve kenar boşluklarını temizler."""
     cleaned = raw_text
@@ -383,11 +471,20 @@ class GGUFBeyinBackend(BeyinBackend):
             tokenizer=None,
             reference_block=reference_block,
         )
+        tok_fn = getattr(self.llm, "tokenize", None)
+        if callable(tok_fn):
+            try:
+                prompt_tokens = len(tok_fn(prompt_str.encode("utf-8")))
+            except Exception:
+                prompt_tokens = max(1, len(prompt_str) // 3)
+        else:
+            prompt_tokens = max(1, len(prompt_str) // 3)
+        max_toks = compute_dynamic_max_new_tokens(prompt_tokens)
         resp = self.llm(
             prompt_str,
-            max_tokens=128,
+            max_tokens=max_toks,
             temperature=0.0,
-            repeat_penalty=1.1,
+            repeat_penalty=BEYIN_REPETITION_PENALTY,
             stop=list(BEYIN_STOP_TOKENS),
             echo=False,
         )
@@ -459,6 +556,15 @@ class TransformersBeyinBackend(BeyinBackend):
 
         beyin_model: Any = PeftModel.from_pretrained(base_llm, str(adapter_dir))
         beyin_model.config.use_cache = True
+        beyin_model.config.pad_token_id = self.tokenizer.pad_token_id
+        gen_cfg = getattr(beyin_model, "generation_config", None)
+        if gen_cfg is not None:
+            gen_cfg.pad_token_id = self.tokenizer.pad_token_id
+            gen_cfg.do_sample = False
+            gen_cfg.temperature = None
+            gen_cfg.top_p = None
+            gen_cfg.top_k = None
+            gen_cfg.max_length = None
         beyin_model.eval()
         self.model = beyin_model
 
@@ -492,16 +598,17 @@ class TransformersBeyinBackend(BeyinBackend):
             reference_block=reference_block,
         )
         inputs = self.tokenizer(prompt_str, return_tensors="pt").to(self.device)
+        in_len = int(inputs["input_ids"].shape[1])
+        max_new = compute_dynamic_max_new_tokens(in_len)
         with torch.no_grad():
             gen_ids = self.model.generate(
                 **inputs,
-                max_new_tokens=128,
+                max_new_tokens=max_new,
                 do_sample=False,
-                repetition_penalty=1.1,
+                repetition_penalty=BEYIN_REPETITION_PENALTY,
                 pad_token_id=self.tokenizer.pad_token_id,
                 eos_token_id=self.eos_token_ids,
             )
-        in_len = int(inputs["input_ids"].shape[1])
         new_tokens = gen_ids[0][in_len:]
         raw_out = self.tokenizer.decode(new_tokens, skip_special_tokens=True)
         return clean_beyin_output(raw_out)
@@ -820,30 +927,34 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
         column_count = res_v2.column_count
         skew_angle = res_v2.skew_angle
 
-    lines_out: list[dict[str, Any]] = []
-    full_ottoman_parts: list[str] = []
-    full_modern_parts: list[str] = []
+    raw_ottoman_lines = [goz_read_line(crop) for crop in crops]
+    unified_ottoman = join_ocr_lines_for_context(raw_ottoman_lines)
+    context_blocks = split_context_blocks(unified_ottoman, max_chars=OCR_CONTEXT_MAX_CHARS)
+
+    translated_blocks: list[str] = []
     seen_hint_words: set[str] = set()
     page_rag_hints: list[dict[str, Any]] = []
-
-    for idx, crop in enumerate(crops, start=1):
-        ott_text = goz_read_line(crop)
-        if ott_text:
-            mod_text, line_hints = beyin_translate_with_rag(ott_text, is_word=False)
-        else:
-            mod_text, line_hints = "", []
-        full_ottoman_parts.append(ott_text)
-        full_modern_parts.append(mod_text)
-        for h in line_hints:
+    for block in context_blocks:
+        mod_block, block_hints = beyin_translate_with_rag(block, is_word=False)
+        if mod_block:
+            translated_blocks.append(mod_block)
+        for h in block_hints:
             if h["word"] not in seen_hint_words:
                 seen_hint_words.add(h["word"])
                 page_rag_hints.append(h)
 
+    full_ottoman = "\n".join(raw_ottoman_lines)
+    full_modern = "\n".join(translated_blocks)
+    lines_out: list[dict[str, Any]] = []
+
+    for idx, (crop, ott_text) in enumerate(zip(crops, raw_ottoman_lines), start=1):
+        line_modern = full_modern if len(crops) == 1 else ""
+        line_hints = page_rag_hints if len(crops) == 1 else []
         line_info: dict[str, Any] = {
             "index": idx,
             "crop_b64": pil_to_base64(crop),
             "ottoman": ott_text,
-            "modern": mod_text,
+            "modern": line_modern,
             "rag_hints": line_hints,
         }
         if req.ground_truth and len(boxes) == 1:
@@ -861,8 +972,8 @@ def api_ocr(req: OCRRequest, slicer: str | None = None) -> JSONResponse:
             "is_multiline": is_multiline,
             "line_count": len(boxes),
             "annotated_b64": annotated_b64,
-            "full_ottoman": "\n".join(full_ottoman_parts),
-            "full_modern": "\n".join(full_modern_parts),
+            "full_ottoman": full_ottoman,
+            "full_modern": full_modern,
             "lines": lines_out,
             "rag_hints": page_rag_hints,
             "elapsed_sec": elapsed,
@@ -1185,6 +1296,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .label-goz { color: var(--blue); }
   .label-beyin { color: var(--green); }
   .label-gt { color: var(--gold); }
+  .label-warn { color: #d29922; }
   .result-text {
     font-size: 16px;
     white-space: pre-wrap;
@@ -1487,6 +1599,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <script>
 let currentImageB64 = null;
 let currentGroundTruth = null;
+let currentFullModern = '';
 let samplesData = [];
 let ocrLinesState = [];
 let isBatchRetranslating = false;
@@ -1558,7 +1671,10 @@ dz.addEventListener('drop', e => {
 
 function syncTopSummary() {
   const fullOttoman = ocrLinesState.map(l => l.currentOttoman).join('\n').trim();
-  const fullModern = ocrLinesState.map(l => l.currentModern).join('\n').trim();
+  const hasLineModern = ocrLinesState.some(l => l.currentModern && l.currentModern.trim());
+  const fullModern = hasLineModern
+    ? ocrLinesState.map(l => l.currentModern).filter(t => t && t.trim()).join('\n')
+    : currentFullModern;
   document.getElementById('gozText').textContent = fullOttoman || '(Boş)';
   document.getElementById('beyinText').textContent = fullModern || '(Boş)';
 }
@@ -1631,10 +1747,16 @@ function updateLineCardUI(idx) {
 
   const modernBox = document.getElementById(`lineModern-${idx}`);
   if (modernBox) {
-    modernBox.classList.toggle('loading-text', item.isLoading);
-    modernBox.textContent = item.isLoading
-      ? 'Çeviri yenileniyor...'
-      : (item.currentModern || '(Boş)');
+    modernBox.classList.toggle('loading-text', item.isLoading || (!item.currentModern && ocrLinesState.length > 1));
+    if (item.isLoading) {
+      modernBox.textContent = 'Çeviri yenileniyor...';
+    } else if (item.currentModern) {
+      modernBox.textContent = item.currentModern;
+    } else if (ocrLinesState.length > 1) {
+      modernBox.textContent = "Bütünleşik bağlam çevirisi üstte gösteriliyor (tekil çeviri için 'Çeviriyi Yenile')";
+    } else {
+      modernBox.textContent = '(Boş)';
+    }
   }
 }
 
@@ -1880,6 +2002,7 @@ async function runOCR() {
   const btn = document.getElementById('runOcrBtn');
   btn.disabled = true;
   btn.textContent = 'Okunuyor ve Çevriliyor...';
+  currentFullModern = '';
   ocrLinesState = [];
   document.getElementById('linesContainer').innerHTML = '';
   document.getElementById('gozText').textContent = 'Belgedeki satırlar okunuyor...';
@@ -1899,6 +2022,7 @@ async function runOCR() {
       })
     });
     const data = await res.json();
+    currentFullModern = data.full_modern || '';
     document.getElementById('previewImg').src = data.annotated_b64;
     document.getElementById('gozText').textContent = data.full_ottoman || '(Boş)';
     document.getElementById('beyinText').textContent = data.full_modern || '(Boş)';
@@ -1994,7 +2118,7 @@ async function runDict() {
     const msg = data.message || `'${data.query}' kelimesi Osmanlıca sözlükte bulunamadı.`;
     html += `
       <div class="result-block">
-        <div class="result-label label-beyin"><span>Sözlükte Bulunamadı</span><span>${data.elapsed_sec} sn</span></div>
+        <div class="result-label label-warn"><span>Sözlükte Bulunamadı</span><span>${data.elapsed_sec} sn</span></div>
         <div class="result-text" style="color:var(--muted)">${escapeHtml(msg)}</div>
       </div>
     `;
@@ -2009,7 +2133,7 @@ async function runDict() {
   }
 
   if (!data.found && data.suggestions && data.suggestions.length) {
-    html += `<div class="result-block"><div class="result-label label-beyin"><span>Yakın Öneriler</span></div><div class="sample-list">`;
+    html += `<div class="result-block"><div class="result-label label-goz"><span>Yakın Öneriler</span></div><div class="sample-list">`;
     data.suggestions.forEach(s => {
       html += `<button class="sample-chip" data-word="${escapeHtml(s.word)}" onclick="selectDictSuggestion(this.dataset.word)"><strong>${escapeHtml(s.word)}</strong></button>`;
     });
@@ -2023,6 +2147,14 @@ initSamples();
 </body>
 </html>
 """
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    logo_path = BASE_DIR / "assets" / "logo.png"
+    if logo_path.is_file():
+        return FileResponse(logo_path, media_type="image/png")
+    return Response(status_code=204)
 
 
 @app.get("/", response_class=HTMLResponse)
